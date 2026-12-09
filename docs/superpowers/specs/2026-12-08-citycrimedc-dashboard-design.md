@@ -160,6 +160,13 @@ One page, no build step, no framework. JavaScript as native ES modules.
   the time-of-day filter. Turning a band off therefore makes the map lighter
   against the same breaks, which keeps day and night directly comparable.
   Breaks are recomputed only when the crime-type or period filter changes.
+  Each break has a floor equal to its position: the k-th break (k = 1 to 4)
+  is never below k. With a sparse selection, such as homicide or arson alone,
+  most non-zero scores are 0.5 or 1 and the raw quantiles collapse onto them,
+  so a single incident nearby would otherwise put a hexagon in a dark class.
+  With the floors, a score of 1 or less is always the lightest class, and the
+  darkest class needs a score above 4. Busier selections, whose quantiles are
+  already above the floors, are unaffected.
 - **Legend:** five swatches labelled from "lower" to "higher", with no numbers.
 - **Hover:** tooltip with neighbourhood name, own count and area count.
 - **Click:** selects the cell, outlines it, and switches the side panel to

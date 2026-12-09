@@ -22,7 +22,7 @@ export function renderLegend(root) {
     ]),
     el('p', {
       class: 'legend-note',
-      text: 'Compared with other DC locations for the current filters. Each hexagon counts its own incidents plus nearby ones at half weight.',
+      text: 'Shading compares DC locations for the current filters; nearby incidents count at half weight.',
     }),
   );
 }

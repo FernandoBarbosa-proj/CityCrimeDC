@@ -34,10 +34,12 @@ export function weightedScores(own, hexes, w = NEIGHBOR_WEIGHT) {
 
 // Four upper bounds that split the non-zero scores into five groups of
 // roughly equal size. A score belongs to class 1 + (number of breaks below it).
+// The k-th break is never below k, so that with a sparse selection a single
+// incident nearby stays in a pale class instead of reaching the darkest.
 export function classBreaks(scores) {
   const v = Array.from(scores).filter(s => s > 0).sort((a, b) => a - b);
   if (v.length === 0) return [Infinity, Infinity, Infinity, Infinity];
-  return [1, 2, 3, 4].map(k => v[Math.max(0, Math.ceil((v.length * k) / 5) - 1)]);
+  return [1, 2, 3, 4].map(k => Math.max(v[Math.max(0, Math.ceil((v.length * k) / 5) - 1)], k));
 }
 
 export function classOf(score, breaks) {

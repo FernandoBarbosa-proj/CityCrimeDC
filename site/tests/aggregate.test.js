@@ -48,6 +48,26 @@ test('classBreaks are quintiles of the non-zero scores', () => {
   assert.deepEqual(classBreaks([0, 0]), [Infinity, Infinity, Infinity, Infinity]);
 });
 
+test('classBreaks never drops the k-th break below k, so sparse maps stay pale', () => {
+  // Raw quantiles would be [0.5, 0.5, 0.5, 1].
+  assert.deepEqual(classBreaks([0, 0.5, 0.5, 0.5, 1, 1.5, 0]), [1, 2, 3, 4]);
+  // One incident alone, or one next door, is the lightest class.
+  const breaks = classBreaks([0, 0.5, 0.5, 0.5, 1, 1.5, 0]);
+  assert.deepEqual([0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5].map(s => classOf(s, breaks)), [0, 1, 1, 2, 2, 3, 3, 4, 4, 5]);
+});
+
+test('classBreaks leaves quantiles above the floors unchanged', () => {
+  const dense = Array.from({ length: 50 }, (_, k) => k + 1);   // 1..50
+  assert.deepEqual(classBreaks(dense), [10, 20, 30, 40]);
+  // Only the breaks below their floor move.
+  assert.deepEqual(classBreaks([0.5, 0.5, 3, 10, 20]), [1, 2, 3, 10]);
+});
+
+test('classBreaks still returns Infinity for no scores at all', () => {
+  assert.deepEqual(classBreaks([]), [Infinity, Infinity, Infinity, Infinity]);
+  assert.deepEqual(classBreaks(Float64Array.from([0, 0, 0])), [Infinity, Infinity, Infinity, Infinity]);
+});
+
 test('classOf maps a score to 0 (none) or 1 to 5', () => {
   const breaks = [2, 4, 6, 8];
   assert.deepEqual([0, 1, 2, 3, 4, 5, 8, 9, 10].map(s => classOf(s, breaks)), [0, 1, 1, 2, 2, 3, 4, 5, 5]);
