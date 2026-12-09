@@ -1,4 +1,5 @@
 import { el } from './dom.js';
+import { timeoutSignal } from './timeout.js';
 
 // `maplibregl` is a global from vendor/maplibre-gl.js.
 const STYLE_URL = 'https://tiles.openfreemap.org/styles/positron';
@@ -14,16 +15,23 @@ export const RAMP = ['#cce3fd', '#84b9f3', '#338ced', '#1b64be', '#0e3d7e'];
 
 export function renderLegend(root) {
   root.replaceChildren(
-    el('span', { text: 'Lower' }),
-    el('span', { class: 'swatches' }, RAMP.map(color => el('span', { class: 'swatch', style: `background:${color}` }))),
-    el('span', { text: 'Higher' }),
+    el('div', { class: 'legend-ramp' }, [
+      el('span', { text: 'Lower' }),
+      el('span', { class: 'swatches' }, RAMP.map(color => el('span', { class: 'swatch', style: `background:${color}` }))),
+      el('span', { text: 'Higher' }),
+    ]),
+    el('p', {
+      class: 'legend-note',
+      text: 'Compared with other DC locations for the current filters. Each hexagon counts its own incidents plus nearby ones at half weight.',
+    }),
   );
 }
 
 // If the basemap cannot be fetched, the hexagons still draw on a plain background.
-async function resolveStyle() {
+// Exported so the page can start fetching the style while the data loads.
+export async function resolveStyle() {
   try {
-    const response = await fetch(STYLE_URL, { signal: AbortSignal.timeout(8000) });
+    const response = await fetch(STYLE_URL, { signal: timeoutSignal(8000) });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     return await response.json();
   } catch (err) {
@@ -32,15 +40,29 @@ async function resolveStyle() {
   }
 }
 
-export async function createMap(container, hexes, { onSelect, describe }) {
+// style: a promise from resolveStyle(), if the caller started the fetch early.
+export async function createMap(container, hexes, { onSelect, describe, style = resolveStyle() }) {
+  const resolved = await style;
   const map = new maplibregl.Map({
     container,
-    style: await resolveStyle(),
+    style: resolved,
     bounds: DC_BOUNDS,
     fitBoundsOptions: { padding: 20 },
   });
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-left');
-  await new Promise(resolve => map.once('style.load', resolve));
+  // A style that downloads but that MapLibre rejects never fires style.load, only
+  // error. No timer here: style.load waits on animation frames, which background
+  // tabs pause.
+  const ok = await new Promise(resolve => {
+    const onError = () => resolve(false);
+    map.once('error', onError);
+    map.once('style.load', () => { map.off('error', onError); resolve(true); });
+  });
+  if (!ok) {
+    console.warn('basemap style rejected, using a blank background');
+    map.setStyle(BLANK_STYLE, { diff: false });
+    await new Promise(resolve => map.once('style.load', resolve));
+  }
 
   // Feature ids are index + 1, so that no feature has the id 0.
   map.addSource('hexes', {
@@ -89,6 +111,7 @@ export async function createMap(container, hexes, { onSelect, describe }) {
 
   let selected = null;
   return {
+    blank: resolved === BLANK_STYLE || !ok,
     setClasses(classes) {
       for (let i = 0; i < classes.length; i++) {
         map.setFeatureState({ source: 'hexes', id: i + 1 }, { cls: classes[i] });

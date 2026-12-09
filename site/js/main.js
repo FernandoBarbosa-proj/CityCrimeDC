@@ -1,8 +1,10 @@
 import { loadData } from './data.js';
-import { ownCounts, areaCounts, weightedScores, classBreaks, classOf, percentileOf, summarize } from './aggregate.js';
+import {
+  ownCounts, areaCounts, weightedScores, classBreaks, classOf, percentileOf, canRank, summarize,
+} from './aggregate.js';
 import { formatDay, yearStarts } from './dates.js';
 import { decodeState, encodeState } from './state.js';
-import { createMap, renderLegend } from './map.js';
+import { createMap, renderLegend, resolveStyle } from './map.js';
 import { createFilters } from './filters.js';
 import { renderPanel } from './panel.js';
 import { createSearch } from './search.js';
@@ -28,10 +30,15 @@ function renderFooter(root, meta) {
     ]),
     el('p', { text: 'The map shows where reported crime occurs, not the risk per resident: areas with many visitors appear darker.' }),
     el('p', { text: 'Time of day is when the crime began. For thefts discovered later it is the victim’s estimate.' }),
+    el('p', { text: 'Only incidents reported inside DC are counted, so locations on the city’s edge look quieter than they are.' }),
+    el('p', { text: 'The data covers nine serious offense types; simple assault, vandalism and drug offenses are not included.' }),
+    el('p', { text: 'Address searches are sent to OpenStreetMap’s Nominatim service; nothing else about your visit is collected.' }),
   );
 }
 
 async function start() {
+  // Fetch the basemap style while the data loads; resolveStyle() never rejects.
+  const style = resolveStyle();
   let data;
   try {
     data = await loadData();
@@ -57,14 +64,16 @@ async function start() {
     render();
   };
 
+  // Runs before the map is ready too: the panel and the hash do not need it.
   function render() {
-    if (!map) return;
     own = ownCounts(inc, hexes.length, state);
     area = areaCounts(own, hexes);
     const scores = weightedScores(own, hexes);
-    const breaks = classBreaks(weightedScores(ownCounts(inc, hexes.length, state, { allBands: true }), hexes));
-    map.setClasses(Uint8Array.from(scores, score => classOf(score, breaks)));
-    map.setSelected(state.selected);
+    if (map) {
+      const breaks = classBreaks(weightedScores(ownCounts(inc, hexes.length, state, { allBands: true }), hexes));
+      map.setClasses(Uint8Array.from(scores, score => classOf(score, breaks)));
+      map.setSelected(state.selected);
+    }
     const i = state.selected;
     const cells = i === null ? null : new Set([i, ...hexes[i].n]);
     renderPanel(panel, {
@@ -72,11 +81,15 @@ async function start() {
       state,
       summary: summarize(inc, state, cells, starts),
       location: i === null ? null : {
-        name: hexes[i].name, own: own[i], area: area[i], percentile: percentileOf(scores, i),
+        name: hexes[i].name, own: own[i], area: area[i], percentile: percentileOf(scores, i), ranked: canRank(scores),
       },
       onClose: () => select(null),
     });
-    history.replaceState(null, '', '#' + encodeState(state, hexes));
+    try {
+      history.replaceState(null, '', '#' + encodeState(state, hexes));
+    } catch {
+      // Safari throws after 100 calls in 30 s, e.g. while a slider is dragged.
+    }
   }
 
   renderLegend(document.getElementById('legend'));
@@ -88,10 +101,20 @@ async function start() {
     document.getElementById('search-msg'),
     { hexes, onFound: i => { select(i); if (map) map.focus(i); } },
   );
-  map = await createMap('map', hexes, { onSelect: select, describe });
+  render();
+  map = await createMap('map', hexes, { onSelect: select, describe, style });
+  if (map.blank) {
+    document.querySelector('.map-wrap').append(
+      el('p', { class: 'map-note', text: 'Street map unavailable. Showing crime data only.' }),
+    );
+  }
   render();
   if (state.selected !== null) map.focus(state.selected);
 }
+
+// A shared link pasted into a tab that already shows the page changes only the
+// hash. replaceState() does not fire hashchange, so this cannot loop.
+window.addEventListener('hashchange', () => location.reload());
 
 start().catch(err => {
   console.error(err);

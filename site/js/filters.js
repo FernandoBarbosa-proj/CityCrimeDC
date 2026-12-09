@@ -79,6 +79,8 @@ export function createFilters(root, meta, state, onChange) {
     const b = monthIndexOfDay(state.dayTo);
     from.value = a;
     to.value = b;
+    from.setAttribute('aria-valuetext', formatMonth(a));
+    to.setAttribute('aria-valuetext', formatMonth(b));
     rangeLabel.textContent = `${formatMonth(a)} – ${formatMonth(b)}`;
   }
 
@@ -87,14 +89,17 @@ export function createFilters(root, meta, state, onChange) {
     onChange();
   }
 
-  const group = (title, rows) => el('div', { class: 'filter-group' }, [el('h2', { text: title }), ...rows]);
+  const group = (id, title, rows) => el('div', { class: 'filter-group', role: 'group', 'aria-labelledby': id }, [
+    el('h2', { id, text: title }),
+    ...rows,
+  ]);
   root.replaceChildren(
-    group('Crime type', [
+    group('filter-crime-type', 'Crime type', [
       el('div', { class: 'row' }, groupButtons.map(g => g.button)),
       el('div', { class: 'row' }, offenseBoxes.map(o => o.label)),
     ]),
-    group('Time of day', [el('div', { class: 'row' }, bandButtons)]),
-    group('Period', [
+    group('filter-time-of-day', 'Time of day', [el('div', { class: 'row' }, bandButtons)]),
+    group('filter-period', 'Period', [
       el('div', { class: 'row' }, presetButtons.map(p => p.button)),
       el('div', { class: 'row' }, [from, to, rangeLabel]),
     ]),

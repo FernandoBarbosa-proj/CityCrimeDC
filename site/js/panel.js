@@ -23,13 +23,20 @@ export function renderPanel(root, { meta, state, summary, location, onClose }) {
     ? [
         el('div', { class: 'panel-head' }, [
           el('h2', { text: location.name || 'Selected location' }),
-          el('button', { type: 'button', class: 'close', text: 'Citywide', onclick: onClose }),
+          el('button', {
+            type: 'button', class: 'close', text: 'Citywide', 'aria-label': 'Back to citywide view', onclick: onClose,
+          }),
         ]),
         el('p', { class: 'headline' }, [
           el('strong', { text: fmt(location.own) }), ' in this hexagon · ',
           el('strong', { text: fmt(location.area) }), ' within about 500 m',
         ]),
-        el('p', { class: 'compare', text: `Higher than ${location.percentile}% of DC locations` }),
+        el('p', {
+          class: 'compare',
+          text: location.ranked
+            ? `Higher than ${location.percentile}% of DC locations`
+            : 'Too few incidents match these filters to rank locations.',
+        }),
       ]
     : [
         el('h2', { text: 'Citywide' }),
@@ -54,7 +61,8 @@ export function renderPanel(root, { meta, state, summary, location, onClose }) {
     offenseRows.length ? bars(offenseRows) : el('p', { text: 'No crime type is selected.' }),
     el('h3', { text: 'By time of day' + scope }),
     bars(bandRows),
-    el('h3', { text: 'By year since 2022' + scope }),
+    el('p', { class: 'chart-note', text: 'Day covers 12 hours; Evening and Late night cover 6 each.' }),
+    el('h3', { text: 'By year since 2022 (all years)' + scope }),
     bars(yearRows),
   );
 }

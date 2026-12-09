@@ -53,6 +53,14 @@ export function percentileOf(scores, i) {
   return Math.floor((lower * 100) / scores.length);
 }
 
+// A percentile means little when most cells score zero: one incident nearby
+// would already beat them all. Rank only when at most half the cells are zero.
+export function canRank(scores) {
+  let zero = 0;
+  for (const s of scores) if (s <= 0) zero++;
+  return scores.length > 0 && zero / scores.length <= 0.5;
+}
+
 // cells: null for the whole city, or a Set of hexagon indices.
 // byBand ignores the band filter; byYear ignores the period filter.
 export function summarize(inc, f, cells, starts) {

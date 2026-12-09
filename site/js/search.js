@@ -1,4 +1,5 @@
 import { nearestHex } from './aggregate.js';
+import { timeoutSignal } from './timeout.js';
 
 const ENDPOINT = 'https://nominatim.openstreetmap.org/search';
 const DC_VIEWBOX = '-77.12,39.0,-76.91,38.79'; // left, top, right, bottom
@@ -16,7 +17,7 @@ export async function geocode(query) {
   });
   const response = await fetch(`${ENDPOINT}?${params}`, {
     headers: { Accept: 'application/json' },
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    signal: timeoutSignal(TIMEOUT_MS),
   });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const hits = await response.json();

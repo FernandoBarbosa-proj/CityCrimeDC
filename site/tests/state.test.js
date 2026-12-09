@@ -45,6 +45,14 @@ test('decodeState falls back to defaults for anything invalid', () => {
   assert.deepEqual(decodeState('#b=', meta, hexes), d);           // no band at all
 });
 
+test('decodeState accepts a custom range ending on the last day, not the day after', () => {
+  const ok = decodeState('#p=c1000-1801', meta, hexes);
+  assert.equal(ok.preset, 'custom');
+  assert.equal(ok.dayFrom, 1000);
+  assert.equal(ok.dayTo, 1801);
+  assert.deepEqual(decodeState('#p=c1000-1802', meta, hexes), defaultState(meta));
+});
+
 test('decodeState accepts an empty offense list', () => {
   assert.deepEqual(decodeState('#o=', meta, hexes).offenses, new Array(9).fill(false));
 });

@@ -61,14 +61,22 @@ button { cursor: pointer; }
 .filters input[type="range"] { width: 8rem; }
 
 /* Map and panel */
-.layout { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 360px; }
+/* Never shorter than the map's 420 px: on a short window the page scrolls
+   instead of the map running over the footer. */
+.layout { flex: 1 0 420px; min-height: 0; display: grid; grid-template-columns: 1fr 360px; }
 .map-wrap { position: relative; min-height: 420px; }
 #map { position: absolute; inset: 0; }
-.legend {
-  position: absolute; left: 10px; bottom: 28px;
-  display: flex; align-items: center; gap: 6px;
+.legend, .map-note {
+  position: absolute; bottom: 28px;
   padding: 6px 8px; font-size: 12px;
   background: rgba(255, 255, 255, .92); border: 1px solid var(--line); border-radius: 6px;
+}
+.legend { left: 10px; display: flex; flex-direction: column; gap: 4px; max-width: 15rem; }
+.legend-ramp { display: flex; align-items: center; gap: 6px; }
+.legend-note { margin: 0; font-size: 11px; color: var(--text-2); }
+.map-note {
+  left: 50%; transform: translateX(-50%); margin: 0;
+  width: max-content; max-width: calc(100% - 120px); text-align: center;
 }
 .legend .swatches { display: flex; }
 .legend .swatch { width: 22px; height: 12px; }
@@ -81,6 +89,7 @@ button { cursor: pointer; }
 .headline { margin: 6px 0 0; }
 .headline strong { font-size: 22px; }
 .compare { margin: 4px 0 0; color: var(--text-2); }
+.chart-note { margin: 6px 0 0; font-size: 12px; color: var(--text-2); }
 
 /* Bar charts: one hue, thin bars, value at the tip */
 .bars { display: grid; gap: 5px; }
@@ -102,9 +111,14 @@ button { cursor: pointer; }
   background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
 }
 
+/* Where the map is too narrow for the note beside the legend, show it at the top. */
+@media (max-width: 1200px) {
+  .map-note { top: 10px; bottom: auto; }
+}
+
 @media (max-width: 800px) {
   html, body { height: auto; }
-  .layout { display: block; }
+  .layout { display: block; flex: none; }
   .map-wrap { height: 60vh; }
   .panel { border-left: 0; border-top: 1px solid var(--line); }
   .search { margin-left: 0; }

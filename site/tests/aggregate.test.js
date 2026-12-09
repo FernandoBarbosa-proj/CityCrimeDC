@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   NEIGHBOR_WEIGHT, ownCounts, areaCounts, weightedScores,
-  classBreaks, classOf, percentileOf, summarize, nearestHex,
+  classBreaks, classOf, percentileOf, canRank, summarize, nearestHex,
 } from '../js/aggregate.js';
 
 // Three hexagons in a row: 0 - 1 - 2.
@@ -71,6 +71,14 @@ test('percentileOf is the share of cells with a lower score', () => {
 test('percentileOf is exact for every rank among 100 cells', () => {
   const scores = Array.from({ length: 100 }, (_, k) => k);
   assert.deepEqual(scores.map((_, i) => percentileOf(scores, i)), scores);
+});
+
+test('canRank needs at least half the cells to have a score', () => {
+  assert.equal(canRank([0, 1, 2, 3]), true);
+  assert.equal(canRank([0, 0, 2, 3]), true);       // exactly half are zero
+  assert.equal(canRank([0, 0, 0, 3]), false);
+  assert.equal(canRank(Float64Array.from([0, 0, 0])), false);
+  assert.equal(canRank([]), false);
 });
 
 test('summarize citywide', () => {

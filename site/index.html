@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <noscript><p class="fatal">This map needs JavaScript.</p></noscript>
   <header class="top">
     <h1>Crime in Washington, DC</h1>
     <form id="search" class="search" role="search">
@@ -23,7 +24,7 @@
       <div id="map"></div>
       <div id="legend" class="legend"></div>
     </div>
-    <aside id="panel" class="panel" aria-live="polite"></aside>
+    <aside id="panel" class="panel" aria-live="polite">Loading…</aside>
   </main>
   <div id="fatal" class="fatal" hidden></div>
   <footer id="footer" class="footer"></footer>

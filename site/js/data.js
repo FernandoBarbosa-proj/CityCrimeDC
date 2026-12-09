@@ -10,6 +10,8 @@ export async function loadData(base = 'data/') {
     getJson(base + 'hexes.json'),
     getJson(base + 'incidents.json'),
   ]);
+  // Day numbers count from this date; dates.js assumes it.
+  if (meta.epoch !== '2022-01-01') throw new Error(`meta.json: unexpected epoch ${meta.epoch}, expected 2022-01-01`);
   const inc = {
     hex: Int16Array.from(raw.hex),
     offense: Uint8Array.from(raw.offense),

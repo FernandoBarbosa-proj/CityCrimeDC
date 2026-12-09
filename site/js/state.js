@@ -12,6 +12,7 @@ export function defaultState(meta) {
   };
 }
 
+// The hash uses one digit per offense/band index, so it supports at most 10 of each.
 const indices = flags => flags.map((on, i) => (on ? i : '')).join('');
 
 function flagsFrom(text, length) {
@@ -40,7 +41,7 @@ export function decodeState(hash, meta, hexes) {
     state.bands = flagsFrom(b, meta.bands.length);
   }
   const p = q.get('p');
-  if (p !== null && Object.hasOwn(PRESETS, p)) {
+  if (p !== null && Object.prototype.hasOwnProperty.call(PRESETS, p)) {
     state.preset = p;
     Object.assign(state, presetRange(meta.last_day, PRESETS[p]));
   } else if (p !== null) {
