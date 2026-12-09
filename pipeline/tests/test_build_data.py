@@ -160,6 +160,70 @@ def test_load_cluster_names():
     assert "cluster 8" in names
 
 
+def _chain(names):
+    """Cells in a line, each neighbouring the previous and the next."""
+    last = len(names) - 1
+    return [
+        {"n": [j for j in (i - 1, i + 1) if 0 <= j <= last], "name": name}
+        for i, name in enumerate(names)
+    ]
+
+
+def test_fill_missing_names_takes_majority_of_named_neighbours():
+    cells = [
+        {"n": [1, 2, 3], "name": None},
+        {"n": [0], "name": "A"},
+        {"n": [0], "name": "B"},
+        {"n": [0], "name": "B"},
+    ]
+    result = bd.fill_missing_names(cells)
+    assert result is cells
+    assert [c["name"] for c in cells] == ["B", "A", "B", "B"]
+
+
+def test_fill_missing_names_breaks_ties_alphabetically():
+    cells = [
+        {"n": [1, 2], "name": None},
+        {"n": [0], "name": "B"},
+        {"n": [0], "name": "A"},
+    ]
+    bd.fill_missing_names(cells)
+    assert cells[0]["name"] == "A"
+
+
+def test_fill_missing_names_spreads_ring_by_ring():
+    cells = _chain(["A", None, None, None])
+    bd.fill_missing_names(cells)
+    assert [c["name"] for c in cells] == ["A", "A", "A", "A"]
+
+
+def test_fill_missing_names_is_order_independent():
+    cells = _chain(["A", None, None, None, "B"])
+    bd.fill_missing_names(cells)
+    assert [c["name"] for c in cells] == ["A", "A", "A", "B", "B"]
+    # Same chain with the list reversed: original cell k sits at index 4 - k.
+    reversed_cells = _chain(["B", None, None, None, "A"])
+    bd.fill_missing_names(reversed_cells)
+    assert [reversed_cells[4 - k]["name"] for k in range(5)] == [c["name"] for c in cells]
+
+
+def test_fill_missing_names_leaves_unreachable_cells_unnamed():
+    cells = [
+        {"n": [], "name": None},
+        {"n": [2], "name": None},
+        {"n": [1], "name": None},
+        {"n": [], "name": "A"},
+    ]
+    bd.fill_missing_names(cells)
+    assert [c["name"] for c in cells] == [None, None, None, "A"]
+
+
+def test_fill_missing_names_treats_empty_string_as_missing():
+    cells = [{"n": [1], "name": ""}, {"n": [0], "name": "A"}]
+    bd.fill_missing_names(cells)
+    assert cells[0]["name"] == "A"
+
+
 def test_build_hexes(cells, cell_index):
     index = cell_index[h3.latlng_to_cell(38.8977, -77.0365, 9)]
     votes = {index: Counter({"cluster 8": 2, "cluster 6": 1})}
@@ -175,8 +239,8 @@ def test_build_hexes(cells, cell_index):
     assert len(cell["n"]) == 6
     for other in cell["n"]:
         assert index in hexes["cells"][other]["n"]                              # symmetric
-    unnamed = next(c for i, c in enumerate(hexes["cells"]) if i != index)
-    assert unnamed["name"] is None
+    # quiet neighbours (no votes of their own) are named after the voted cell
+    assert any(hexes["cells"][other]["name"] == "Downtown, Chinatown" for other in cell["n"])
 
 
 def test_main_writes_the_three_files(tmp_path):

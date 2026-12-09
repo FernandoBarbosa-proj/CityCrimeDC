@@ -159,6 +159,28 @@ def load_cluster_names(path):
         return {row["cluster"].strip().lower(): row["name"].strip() for row in csv.DictReader(handle)}
 
 
+def fill_missing_names(cells):
+    """Give unnamed cells the most common name among their named neighbours.
+
+    Repeats outwards, one ring per round, until nothing changes. Each round
+    reads only the names known at the start of that round, so the result does
+    not depend on cell order. Ties go to the alphabetically first name. Cells
+    with no named cell reachable through neighbours keep None.
+    """
+    while True:
+        updates = {}
+        for i, cell in enumerate(cells):
+            if cell["name"]:
+                continue
+            tally = Counter(cells[j]["name"] for j in cell["n"] if cells[j]["name"])
+            if tally:
+                updates[i] = min(tally, key=lambda name: (-tally[name], name))
+        if not updates:
+            return cells
+        for i, name in updates.items():
+            cells[i]["name"] = name
+
+
 def build_hexes(cells, votes, names):
     index = {cell: i for i, cell in enumerate(cells)}
     out = []
@@ -174,7 +196,7 @@ def build_hexes(cells, votes, names):
             "n": neighbours,
             "name": names.get(top[0][0]) if top else None,
         })
-    return {"res": RES, "cells": out}
+    return {"res": RES, "cells": fill_missing_names(out)}
 
 
 def build_meta(incidents, counts, built):
