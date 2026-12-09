@@ -29,7 +29,8 @@ night. The data refreshes daily with no manual work.
 - Date format in the feed: `12/2/2026, 5:41:35 PM` (local DC time).
 - `OFFENSE` has nine values. Violent: homicide, sex abuse, assault w/dangerous
   weapon, robbery. Property: burglary, theft/other, theft f/auto, motor vehicle
-  theft, arson. The grouping is taken from `offensegroup`.
+  theft, arson. The pipeline holds this as a fixed table, which matches the
+  feed's `offensegroup` column.
 
 ### The SHIFT column is not used
 
@@ -48,8 +49,9 @@ crime happened. The dashboard derives time of day from `START_DATE` instead.
   occurred before 2022-01-01 are dropped, because the feed only includes those
   reported from 2022 onward and coverage of earlier dates is partial.
 - **Hexagon grid:** H3 resolution 9 (cells about 350 m across, 0.105 km²).
-  The grid universe is every resolution-9 cell whose centre lies inside the
-  District boundary, about 1,700 cells.
+  The grid universe is every resolution-9 cell that overlaps the District
+  boundary, 1,858 cells. (Using only cells whose centre is inside the boundary
+  would drop about 1% of incidents along the city's edge.)
 - **Own count:** incidents in a cell that match the current filters.
 - **Area count:** own count plus the own counts of the cell's six neighbours
   ("within about 500 m").
@@ -81,24 +83,26 @@ pipeline/
   build_data.py        download, validate, transform, write output files
   dc_boundary.geojson  District boundary (static, from DC Open Data)
   clusters.csv         neighbourhood cluster number -> name (46 rows, static)
-  requirements.txt     pinned: h3, and nothing else beyond the standard library
+  requirements.txt     h3 (pinned) and tzdata (time zones on Windows)
+  requirements-dev.txt pytest
   tests/
-    fixture.csv        small sample of the feed
-    test_build_data.py
+    test_build_data.py builds its own small sample rows
 site/
   index.html
   style.css
   js/
-    data.js            load and decode the data files
+    dates.js           day-number and month helpers (pure functions)
     aggregate.js       filtering, counts, weighted score, percentile, colour classes (pure functions)
+    state.js           default state and URL encoding (pure functions)
+    dom.js             small element builder
+    data.js            load and decode the data files
     map.js             MapLibre map, hexagon layer, hover, click
     panel.js           side panel and bar charts
-    filters.js         filter bar and URL state
+    filters.js         filter bar
     search.js          address search
     main.js            wiring
-  vendor/              pinned MapLibre JS and CSS
-  tests/
-    aggregate.test.js  run with Node's built-in test runner
+  vendor/              MapLibre GL JS 5.24.1, JS and CSS
+  tests/               dates, aggregate and state tests, run with Node's built-in test runner
 .github/workflows/
   update.yml           daily build and deploy
 docs/superpowers/specs/  this document
@@ -113,10 +117,12 @@ docs/superpowers/specs/  this document
    CSV, for tests and offline work.
 2. **Validate.** Stop with a non-zero exit code if any required column is
    missing, if fewer than 100,000 rows are returned, or if the newest
-   `REPORT_DAT` is more than 7 days old.
+   `REPORT_DAT` is more than 7 days old. Also stop if more than 1% of rows
+   cannot be read (unknown offense, unparseable time or coordinates).
 3. **Transform** each row: occurrence time, time band, incident date, offense
    code, H3 cell. Rows whose cell is outside the grid universe or whose
-   occurrence date is before 2022-01-01 are dropped and counted.
+   occurrence date is before 2022-01-01 or after the download's end date are
+   dropped and counted.
 4. **Write** three files:
    - `hexes.json`: for each cell in the universe, its boundary vertices,
      centre, the indices of its neighbours within the universe, and a
@@ -142,7 +148,7 @@ One page, no build step, no framework. JavaScript as native ES modules.
   or account). Initial view fits the District.
 - Hexagons are one GeoJSON layer built from `hexes.json`, semi-transparent so
   street and place names remain readable.
-- **Colour:** a single-hue sequential ramp, five classes, by weighted score.
+- **Colour:** a single-hue blue sequential ramp, five classes, by weighted score.
   Cells with a weighted score of zero are not drawn.
 - **Class breaks:** quantiles (20/40/60/80th percentiles) of the non-zero
   weighted scores, computed with all three time bands included regardless of
