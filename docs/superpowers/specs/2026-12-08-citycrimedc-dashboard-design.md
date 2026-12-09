@@ -160,7 +160,9 @@ One page, no build step, no framework. JavaScript as native ES modules.
   unshaded keeps the quiet parts of the city clean and gives the remaining
   shades more contrast. Fill opacity is 0.9 at city zoom, falling to 0.6 at
   street zoom so that streets stay visible. Unshaded hexagons still respond
-  to hover and click.
+  to hover and click. Those in the lowest class, which have some crime, get a
+  thin pale outline, so that visitors can see the grid continues and can be
+  clicked where crime is low; hexagons with a score of zero get nothing.
 - **Class breaks:** the 35th, 60th, 80th, 93rd and 98th percentiles of the
   non-zero weighted scores, so the six classes hold about 35, 25, 20, 13, 5
   and 2 percent of the scored locations. The steps narrow towards the top so
@@ -181,10 +183,10 @@ One page, no build step, no framework. JavaScript as native ES modules.
     and every hexagon with an incident of its own is drawn.
   Busier selections, whose percentiles are already above these values, are
   unaffected.
-- **Legend:** Five swatches labelled from "Lower" to "Higher", with no numbers, and
-  beneath them one caption: "Compares DC locations for the current filters;
-  nearby incidents count at half weight. Unshaded: few or none. Darkest: at
-  most the top 2%."
+- **Legend:** An outlined swatch and five filled swatches, labelled from "Lower"
+  to "Higher", with no numbers, and beneath them one caption: "Compares DC
+  locations for the current filters; nearby incidents count at half weight.
+  Outline only: few incidents. Darkest: at most the top 2%."
 - **Hover:** tooltip with neighbourhood name, own count and area count.
 - **Click:** selects the cell, outlines it, and switches the side panel to
   that location.

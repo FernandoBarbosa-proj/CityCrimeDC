@@ -92,6 +92,7 @@ button { cursor: pointer; }
 }
 .legend .swatches { display: flex; }
 .legend .swatch { width: 22px; height: 12px; }
+.legend .swatch.outline { border: 1px solid; margin-right: 2px; background: none; }
 .tip { font-size: 13px; }
 
 .panel { overflow: auto; padding: 14px 16px; background: var(--surface); border-left: 1px solid var(--line); }

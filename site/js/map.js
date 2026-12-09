@@ -14,18 +14,24 @@ const DC_BOUNDS = [[-77.12, 38.79], [-76.91, 39.0]];
 // One hue, light to dark: classes 2 to 6. Class 1, the lowest, is left unshaded
 // like the hexagons with no score, which keeps the quiet parts of the map clean.
 export const RAMP = ['#cdadf4', '#b07ae9', '#8d52c5', '#643290', '#33134e'];
+// Class 1 gets a thin outline instead of a fill, so that visitors can see the
+// grid continues, and can be clicked, where there is little crime.
+const OUTLINE = '#b79ad9';
 
 export function renderLegend(root) {
   root.replaceChildren(
     el('div', { class: 'legend-ramp' }, [
       el('span', { text: 'Lower' }),
-      el('span', { class: 'swatches' }, RAMP.map(color => el('span', { class: 'swatch', style: `background:${color}` }))),
+      el('span', { class: 'swatches' }, [
+        el('span', { class: 'swatch outline', style: `border-color:${OUTLINE}` }),
+        ...RAMP.map(color => el('span', { class: 'swatch', style: `background:${color}` })),
+      ]),
       el('span', { text: 'Higher' }),
     ]),
     el('p', {
       class: 'legend-note',
       text: 'Compares DC locations for the current filters; nearby incidents count at half weight. '
-        + `Unshaded: few or none. Darkest: at most the top ${100 - CLASS_PERCENTILES.at(-1)}%.`,
+        + `Outline only: few incidents. Darkest: at most the top ${100 - CLASS_PERCENTILES.at(-1)}%.`,
     }),
   );
 }
@@ -92,6 +98,16 @@ export async function createMap(container, hexes, { onSelect, describe, style = 
     paint: {
       'fill-color': ['match', cls, ...RAMP.flatMap((color, k) => [k + 2, color]), 'rgba(0,0,0,0)'],
       'fill-opacity': ['interpolate', ['linear'], ['zoom'], 11, 0.9, 15, 0.6],
+    },
+  }, firstLabel);
+  map.addLayer({
+    id: 'hex-outline',
+    type: 'line',
+    source: 'hexes',
+    paint: {
+      'line-color': OUTLINE,
+      'line-width': 1,
+      'line-opacity': ['case', ['==', cls, 1], 0.85, 0],
     },
   }, firstLabel);
   map.addLayer({
