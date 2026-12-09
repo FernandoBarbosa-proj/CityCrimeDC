@@ -9,37 +9,25 @@ const GROUPS = [
 ];
 const PRESET_LABELS = [['12', '12 months'], ['24', '24 months'], ['all', 'Since 2022']];
 
-// Day and Night switch two of the four time bands (Morning, Afternoon, Evening,
-// Late night) at once. They only make sense with exactly those four bands.
+// Quick buttons over the four time bands (Morning, Afternoon, Evening, Late night).
+// The Day and Night rows only make sense with exactly those four bands.
 const STANDARD_BANDS = ['Morning', 'Afternoon', 'Evening', 'Late night'];
+const DAY = [0, 1];
+const NIGHT = [2, 3];
 const BAND_GROUPS = [
-  ['day', 'Day', '6 a.m.–6 p.m.', [0, 1]],
-  ['night', 'Night', '6 p.m.–6 a.m.', [2, 3]],
+  ['all', 'All day', null, null],
+  ['day', 'Day', '6 a.m.–6 p.m.', DAY],
+  ['night', 'Night', '6 p.m.–6 a.m.', NIGHT],
 ];
-const bandsOf = key => BAND_GROUPS.find(group => group[0] === key)[3];
 
-// 'all', 'day' or 'night' when exactly those bands are on, else null.
+// 'all', 'day' or 'night' when the bands match that button exactly, else null.
 export function bandGroupOf(bands) {
   if (bands.every(Boolean)) return 'all';
   if (bands.length !== 4) return null;
   for (const [key, , , indices] of BAND_GROUPS) {
-    if (bands.every((on, i) => on === indices.includes(i))) return key;
+    if (indices && bands.every((on, i) => on === indices.includes(i))) return key;
   }
   return null;
-}
-
-// Whether both bands of 'day' or 'night' are on. Both are on by default.
-export function isBandGroupOn(bands, key) {
-  return bandsOf(key).every(i => bands[i]);
-}
-
-// The bands after pressing Day or Night: its two bands go off when both were
-// on, and on otherwise. Pressing never leaves every band off.
-export function toggleBandGroup(bands, key) {
-  const indices = bandsOf(key);
-  const turnOn = !isBandGroupOn(bands, key);
-  const next = bands.map((on, i) => (indices.includes(i) ? turnOn : on));
-  return next.some(Boolean) ? next : [...bands];
 }
 
 function hasStandardBands(meta) {
@@ -88,12 +76,12 @@ export function createFilters(root, meta, state, onChange, { summary = null } = 
     return { box, label: el('label', { class: 'check' }, [box, el('span', { text: offense.label })]) };
   });
 
-  const bandGroupButtons = !hasStandardBands(meta) ? [] : BAND_GROUPS.map(([key, label, hours]) => ({
+  const bandGroupButtons = !hasStandardBands(meta) ? [] : BAND_GROUPS.map(([key, label, hours, indices]) => ({
     key,
     button: el('button', {
       type: 'button', class: 'chip',
-      onclick: () => { state.bands = toggleBandGroup(state.bands, key); changed(); },
-    }, [label, ' ', el('small', { text: hours })]),
+      onclick: () => { state.bands = meta.bands.map((_, i) => !indices || indices.includes(i)); changed(); },
+    }, hours ? [label, ' ', el('small', { text: hours })] : [label]),
   }));
 
   const bandButtons = meta.bands.map((band, i) => el('button', {
@@ -141,9 +129,8 @@ export function createFilters(root, meta, state, onChange, { summary = null } = 
       button.setAttribute('aria-pressed', String(wanted.every((on, i) => on === state.offenses[i])));
     }
     offenseBoxes.forEach(({ box }, i) => { box.checked = state.offenses[i]; });
-    for (const { key, button } of bandGroupButtons) {
-      button.setAttribute('aria-pressed', String(isBandGroupOn(state.bands, key)));
-    }
+    const bandGroup = bandGroupOf(state.bands);
+    for (const { key, button } of bandGroupButtons) button.setAttribute('aria-pressed', String(bandGroup === key));
     bandButtons.forEach((button, i) => button.setAttribute('aria-pressed', String(state.bands[i])));
     for (const { key, button } of presetButtons) {
       button.setAttribute('aria-pressed', String(state.preset === key));

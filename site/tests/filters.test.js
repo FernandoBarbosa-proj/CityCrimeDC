@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { describeFilters, bandGroupOf, isBandGroupOn, toggleBandGroup } from '../js/filters.js';
+import { describeFilters, bandGroupOf } from '../js/filters.js';
 import { defaultState } from '../js/state.js';
 import { monthStartDay, monthEndDay } from '../js/dates.js';
 
@@ -62,31 +62,6 @@ test('bandGroupOf names the quick button that matches the bands exactly', () => 
   assert.equal(bandGroupOf([false, false, false, true]), null);
   assert.equal(bandGroupOf([true, false, true, false]), null);
   assert.equal(bandGroupOf([true, true, false]), null);          // not four bands
-});
-
-test('isBandGroupOn: Day and Night are on when both of their bands are', () => {
-  assert.equal(isBandGroupOn([true, true, true, true], 'day'), true);
-  assert.equal(isBandGroupOn([true, true, true, true], 'night'), true);
-  assert.equal(isBandGroupOn([true, true, false, false], 'night'), false);
-  assert.equal(isBandGroupOn([true, false, true, true], 'day'), false);   // only half of the day
-  assert.equal(isBandGroupOn([true, false, true, true], 'night'), true);
-});
-
-test('toggleBandGroup: Day and Night switch their two bands off and on', () => {
-  // Both start on. Switching Day off leaves the night.
-  assert.deepEqual(toggleBandGroup([true, true, true, true], 'day'), [false, false, true, true]);
-  assert.deepEqual(toggleBandGroup([true, true, true, true], 'night'), [true, true, false, false]);
-  // Switching it back on restores the whole day.
-  assert.deepEqual(toggleBandGroup([false, false, true, true], 'day'), [true, true, true, true]);
-  assert.deepEqual(toggleBandGroup([true, true, false, false], 'night'), [true, true, true, true]);
-  // A half-selected pair is completed, not cleared.
-  assert.deepEqual(toggleBandGroup([true, false, true, true], 'day'), [true, true, true, true]);
-  assert.deepEqual(toggleBandGroup([true, true, false, true], 'night'), [true, true, true, true]);
-});
-
-test('toggleBandGroup never leaves every band off', () => {
-  assert.deepEqual(toggleBandGroup([true, true, false, false], 'day'), [true, true, false, false]);
-  assert.deepEqual(toggleBandGroup([false, false, true, true], 'night'), [false, false, true, true]);
 });
 
 test('describeFilters: a custom period uses the month range', () => {

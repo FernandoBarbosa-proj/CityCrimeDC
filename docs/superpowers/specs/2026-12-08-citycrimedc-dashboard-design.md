@@ -204,12 +204,9 @@ violent above property. On narrower screens the groups wrap.
   checkboxes for individual offenses. The buttons set the checkboxes.
 - **Time of day:** four toggles, Morning, Afternoon, Evening, Late night,
   labelled with their hours, all on by default. At least one stays on.
-  Above them, two wider toggles, Day (6 a.m.–6 p.m., Morning and Afternoon)
-  and Night (6 p.m.–6 a.m., Evening and Late night), each switch their pair
-  of bands. Both are on by default, which is the whole day; there is no
-  separate "All day" button. Pressing one that is on switches its two bands
-  off; pressing one that is off or half on switches both on. Neither can
-  switch the last bands off.
+  Above them, quick buttons All day, Day (6 a.m.–6 p.m., Morning and
+  Afternoon) and Night (6 p.m.–6 a.m., Evening and Late night) set the four
+  toggles, the way Violent, Property and All set the offense checkboxes.
 - **Period:** presets 12 months, 24 months (default), Since 2022; plus a
   two-handle slider by month for a custom range. Presets end at the newest
   incident date in `meta.json`.
@@ -316,7 +313,7 @@ map.
   score; the percentile; the uneven class breaks; and that breaks do not change
   when only the time-of-day filter changes; the class-break floors; when a
   location can be ranked; hash decoding, including invalid band indices; and
-  the filter summary line and the Day and Night toggles.
+  the filter summary line and the All day / Day / Night pressed state.
 - **Page:** manual check in a browser at desktop and phone widths before each
   release: default view, each filter, click, address search, shared URL.
 
