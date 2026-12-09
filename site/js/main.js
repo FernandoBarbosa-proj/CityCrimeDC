@@ -45,6 +45,7 @@ async function start() {
   const panel = document.getElementById('panel');
   let own = new Int32Array(hexes.length);
   let area = own;
+  let map = null;
 
   const describe = i => el('div', { class: 'tip' }, [
     el('strong', { text: hexes[i].name || 'Washington, DC' }),
@@ -55,11 +56,8 @@ async function start() {
     render();
   };
 
-  const map = await createMap('map', hexes, { onSelect: select, describe });
-  renderLegend(document.getElementById('legend'));
-  renderFooter(document.getElementById('footer'), meta);
-
   function render() {
+    if (!map) return;
     own = ownCounts(inc, hexes.length, state);
     area = areaCounts(own, hexes);
     const scores = weightedScores(own, hexes);
@@ -80,7 +78,10 @@ async function start() {
     history.replaceState(null, '', '#' + encodeState(state, hexes));
   }
 
+  renderLegend(document.getElementById('legend'));
+  renderFooter(document.getElementById('footer'), meta);
   createFilters(document.getElementById('filters'), meta, state, render);
+  map = await createMap('map', hexes, { onSelect: select, describe });
   render();
   if (state.selected !== null) map.focus(state.selected);
 }
