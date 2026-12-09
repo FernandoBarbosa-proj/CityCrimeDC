@@ -1,0 +1,65 @@
+name: Update data and deploy
+
+on:
+  schedule:
+    - cron: "30 9 * * *"   # 09:30 UTC, early morning in DC
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+  actions: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pipeline/requirements*.txt
+
+      - name: Install pipeline dependencies
+        run: pip install -r pipeline/requirements.txt -r pipeline/requirements-dev.txt
+
+      - name: Test the pipeline
+        run: python -m pytest pipeline/tests -q
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Test the counting logic
+        run: node --test "site/tests/*.test.js"
+
+      - name: Build the data files
+        run: python pipeline/build_data.py --out site/data
+
+      - uses: actions/configure-pages@v6
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+      - id: deploy
+        uses: actions/deploy-pages@v5
+
+      # GitHub pauses scheduled workflows after 60 days without repository
+      # activity. Re-enabling the workflow on every run resets that clock.
+      - name: Keep the schedule enabled
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/update.yml/enable"

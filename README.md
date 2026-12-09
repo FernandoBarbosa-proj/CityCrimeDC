@@ -1,0 +1,46 @@
+# CityCrimeDC
+
+A public map of reported crime in Washington, DC, for people deciding where to
+live. Live at https://fernandobarbosa-proj.github.io/CityCrimeDC/
+
+The map shades hexagons about 350 m across by how much crime happened in and
+around them. Visitors can filter by crime type, time of day and period, click
+a hexagon for detail, and search for an address.
+
+## How it works
+
+- `pipeline/build_data.py` downloads the DC Metropolitan Police crime feed from
+  2022 to yesterday and writes three JSON files.
+- `site/` is a static page that loads those files and does all filtering in the
+  browser.
+- `.github/workflows/update.yml` runs the pipeline every day and publishes the
+  site to GitHub Pages. If a run fails, the site keeps the previous day's data.
+
+Design notes are in `docs/superpowers/specs/`.
+
+## Run it locally
+
+```bash
+python -m venv .venv
+.venv/Scripts/python -m pip install -r pipeline/requirements.txt -r pipeline/requirements-dev.txt
+.venv/Scripts/python pipeline/build_data.py --out site/data
+.venv/Scripts/python -m http.server 8000 --directory site
+```
+
+Then open http://localhost:8000. On Linux or macOS use `.venv/bin/python`.
+
+## Tests
+
+```bash
+.venv/Scripts/python -m pytest pipeline/tests -q
+node --test "site/tests/*.test.js"
+```
+
+## Data notes
+
+- Time of day comes from when each crime began, not from the feed's `SHIFT`
+  column, which records when the police report was taken.
+- The map shows where reported crime occurs, not the risk per resident.
+
+Data: DC Open Data, Metropolitan Police Department. Basemap: OpenFreeMap and
+OpenStreetMap contributors.
