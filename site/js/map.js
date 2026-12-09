@@ -23,7 +23,7 @@ export function renderLegend(root) {
 // If the basemap cannot be fetched, the hexagons still draw on a plain background.
 async function resolveStyle() {
   try {
-    const response = await fetch(STYLE_URL);
+    const response = await fetch(STYLE_URL, { signal: AbortSignal.timeout(8000) });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     return await response.json();
   } catch (err) {
@@ -40,7 +40,7 @@ export async function createMap(container, hexes, { onSelect, describe }) {
     fitBoundsOptions: { padding: 20 },
   });
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-left');
-  await new Promise(resolve => map.once('load', resolve));
+  await new Promise(resolve => map.once('style.load', resolve));
 
   // Feature ids are index + 1, so that no feature has the id 0.
   map.addSource('hexes', {
@@ -63,7 +63,7 @@ export async function createMap(container, hexes, { onSelect, describe }) {
     source: 'hexes',
     paint: {
       'fill-color': ['match', cls, 1, RAMP[0], 2, RAMP[1], 3, RAMP[2], 4, RAMP[3], 5, RAMP[4], 'rgba(0,0,0,0)'],
-      'fill-opacity': 0.7,
+      'fill-opacity': ['interpolate', ['linear'], ['zoom'], 11, 0.75, 15, 0.45],
     },
   }, firstLabel);
   map.addLayer({

@@ -69,4 +69,7 @@ async function start() {
   if (state.selected !== null) map.focus(state.selected);
 }
 
-start();
+start().catch(err => {
+  console.error(err);
+  fatal('The map could not be loaded. Please try again later.');
+});
