@@ -154,7 +154,7 @@ One page, no build step, no framework. JavaScript as native ES modules.
   or account). Initial view fits the District.
 - Hexagons are one GeoJSON layer built from `hexes.json`, semi-transparent so
   street and place names remain readable.
-- **Colour:** a single-hue blue sequential ramp, five classes, by weighted score.
+- **Colour:** a single-hue purple sequential ramp (chosen over blue, which blended with the rivers on the basemap and read as too calm), five classes, by weighted score.
   Cells with a weighted score of zero are not drawn.
 - **Class breaks:** quantiles (20/40/60/80th percentiles) of the non-zero
   weighted scores, computed with all four time bands included regardless of
@@ -313,7 +313,7 @@ map.
 Recorded after the first version was finished, where the build differs from
 or adds to the design above.
 
-- **Start-up order.** The page creates the legend, footer, filter bar and
+- **Start-up order.** The page creates the legend, footer, filter box and
   address search before the map, so the map container already has its final
   size when MapLibre measures it. The side panel and URL hash are produced as
   soon as the data has loaded; the map is shaded when it is ready.

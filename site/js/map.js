@@ -11,7 +11,7 @@ const BLANK_STYLE = {
 const DC_BOUNDS = [[-77.12, 38.79], [-76.91, 39.0]];
 
 // One hue, light to dark: classes 1 to 5.
-export const RAMP = ['#cce3fd', '#84b9f3', '#338ced', '#1b64be', '#0e3d7e'];
+export const RAMP = ['#e7daf8', '#c3a4e8', '#a36cdb', '#7c48ad', '#4f2a72'];
 
 export function renderLegend(root) {
   root.replaceChildren(
