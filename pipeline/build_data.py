@@ -1,9 +1,16 @@
 """Build the data files for the CityCrimeDC site from the DC crime feed."""
 from __future__ import annotations
 
+import argparse
+import csv
 import json
+import shutil
+import sys
+import tempfile
+import time
+import urllib.request
 from collections import Counter, defaultdict
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -15,6 +22,18 @@ DC_TIME = ZoneInfo("America/New_York")
 EPOCH = date(2022, 1, 1)
 RES = 9
 TIME_FORMAT = "%m/%d/%Y, %I:%M:%S %p"
+MIN_ROWS = 100_000
+MAX_STALE_DAYS = 7
+MAX_BAD_SHARE = 0.01
+REQUIRED_COLUMNS = (
+    "LATITUDE",
+    "LONGITUDE",
+    "OFFENSE",
+    "offensegroup",
+    "START_DATE",
+    "REPORT_DAT",
+    "NEIGHBORHOOD_CLUSTER",
+)
 
 OFFENSES = (
     ("homicide", "violent"),
@@ -107,3 +126,123 @@ def transform(rows, cell_index, end):
         "day": [r[0] for r in records],
     }
     return incidents, dict(counts), dict(votes)
+
+
+def read_rows(path):
+    with open(path, newline="", encoding="utf-8-sig") as handle:
+        reader = csv.DictReader(handle)
+        rows = list(reader)
+        return list(reader.fieldnames or []), rows
+
+
+def _report_dates(rows):
+    for row in rows:
+        try:
+            yield parse_time(row["REPORT_DAT"]).date()
+        except ValueError:
+            continue
+
+
+def validate(fieldnames, rows, end, min_rows=MIN_ROWS):
+    missing = [name for name in REQUIRED_COLUMNS if name not in fieldnames]
+    if missing:
+        raise FeedError(f"feed is missing columns: {', '.join(missing)}")
+    if len(rows) < min_rows:
+        raise FeedError(f"feed has {len(rows)} rows, expected at least {min_rows}")
+    newest = max(_report_dates(rows), default=None)
+    if newest is None or (end - newest).days > MAX_STALE_DAYS:
+        raise FeedError(f"newest report is {newest}, more than {MAX_STALE_DAYS} days before {end}")
+
+
+def load_cluster_names(path):
+    with open(path, newline="", encoding="utf-8") as handle:
+        return {row["cluster"].strip().lower(): row["name"].strip() for row in csv.DictReader(handle)}
+
+
+def build_hexes(cells, votes, names):
+    index = {cell: i for i, cell in enumerate(cells)}
+    out = []
+    for i, cell in enumerate(cells):
+        lat, lng = h3.cell_to_latlng(cell)
+        boundary = [[round(b_lng, 6), round(b_lat, 6)] for b_lat, b_lng in h3.cell_to_boundary(cell)]
+        neighbours = sorted(index[n] for n in h3.grid_disk(cell, 1) if n != cell and n in index)
+        top = votes[i].most_common(1) if i in votes else []
+        out.append({
+            "id": cell,
+            "c": [round(lat, 6), round(lng, 6)],
+            "b": boundary,
+            "n": neighbours,
+            "name": names.get(top[0][0]) if top else None,
+        })
+    return {"res": RES, "cells": out}
+
+
+def build_meta(incidents, counts, built):
+    last_day = max(incidents["day"], default=0)
+    return {
+        "built": built.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "epoch": EPOCH.isoformat(),
+        "last_day": last_day,
+        "last_date": (EPOCH + timedelta(days=last_day)).isoformat(),
+        "rows": counts,
+        "offenses": [{"label": label, "group": group} for label, group in OFFENSES],
+        "bands": [{"label": label, "hours": hours} for label, hours in BANDS],
+    }
+
+
+def download(url, dest, attempts=3, pause=30):
+    for attempt in range(1, attempts + 1):
+        try:
+            request = urllib.request.Request(url, headers={"User-Agent": "CityCrimeDC-pipeline"})
+            with urllib.request.urlopen(request, timeout=600) as response, open(dest, "wb") as out:
+                shutil.copyfileobj(response, out)
+            return
+        except OSError as exc:  # URLError and HTTPError are OSError subclasses
+            if attempt == attempts:
+                raise FeedError(f"download failed after {attempts} attempts: {exc}") from exc
+            time.sleep(pause)
+
+
+def _write_json(path, payload):
+    Path(path).write_text(json.dumps(payload, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out", required=True, help="directory for the generated JSON files")
+    parser.add_argument("--input", help="read this CSV instead of downloading the feed")
+    parser.add_argument("--end", help="last day to include, YYYY-MM-DD (default: yesterday in DC)")
+    parser.add_argument("--min-rows", type=int, default=MIN_ROWS)
+    args = parser.parse_args(argv)
+    end = date.fromisoformat(args.end) if args.end else yesterday_dc()
+
+    try:
+        with tempfile.TemporaryDirectory() as scratch:
+            if args.input:
+                source = Path(args.input)
+            else:
+                source = Path(scratch) / "feed.csv"
+                print(f"downloading feed through {end} ...")
+                download(feed_url(end), source)
+            fieldnames, rows = read_rows(source)
+        validate(fieldnames, rows, end, args.min_rows)
+        cells = load_grid(HERE / "dc_boundary.geojson")
+        incidents, counts, votes = transform(rows, {cell: i for i, cell in enumerate(cells)}, end)
+        bad = counts.get("dropped_bad_row", 0)
+        if bad > MAX_BAD_SHARE * len(rows):
+            raise FeedError(f"{bad} of {len(rows)} rows could not be read")
+    except FeedError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
+
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    _write_json(out / "hexes.json", build_hexes(cells, votes, load_cluster_names(HERE / "clusters.csv")))
+    _write_json(out / "incidents.json", incidents)
+    _write_json(out / "meta.json", build_meta(incidents, counts, datetime.now(timezone.utc)))
+    print(f"wrote {counts['kept']} incidents through {end} to {out} ({counts})")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

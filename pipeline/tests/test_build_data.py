@@ -116,3 +116,110 @@ def test_transform_collects_cluster_votes(cell_index):
     _, _, votes = bd.transform(rows, cell_index, END)
     index = cell_index[h3.latlng_to_cell(38.8977, -77.0365, 9)]
     assert votes[index].most_common() == [("cluster 8", 2), ("cluster 6", 1)]
+
+
+import csv
+import json
+from collections import Counter
+
+
+def write_csv(path, rows):
+    with open(path, "w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=list(rows[0].keys()))
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def test_validate_accepts_a_good_feed():
+    rows = [make_row()]
+    bd.validate(list(rows[0].keys()), rows, END, min_rows=1)
+
+
+def test_validate_rejects_missing_column():
+    rows = [make_row()]
+    fields = [name for name in rows[0] if name != "LATITUDE"]
+    with pytest.raises(bd.FeedError, match="LATITUDE"):
+        bd.validate(fields, rows, END, min_rows=1)
+
+
+def test_validate_rejects_too_few_rows():
+    rows = [make_row()]
+    with pytest.raises(bd.FeedError, match="rows"):
+        bd.validate(list(rows[0].keys()), rows, END, min_rows=2)
+
+
+def test_validate_rejects_stale_feed():
+    rows = [make_row(REPORT_DAT="11/1/2026, 9:00:00 AM")]
+    with pytest.raises(bd.FeedError, match="newest report"):
+        bd.validate(list(rows[0].keys()), rows, END, min_rows=1)
+
+
+def test_load_cluster_names():
+    names = bd.load_cluster_names(PIPELINE / "clusters.csv")
+    assert len(names) == 46
+    assert "cluster 8" in names
+
+
+def test_build_hexes(cells, cell_index):
+    index = cell_index[h3.latlng_to_cell(38.8977, -77.0365, 9)]
+    votes = {index: Counter({"cluster 8": 2, "cluster 6": 1})}
+    hexes = bd.build_hexes(cells, votes, {"cluster 8": "Downtown, Chinatown"})
+    assert hexes["res"] == 9
+    assert len(hexes["cells"]) == len(cells)
+    cell = hexes["cells"][index]
+    assert cell["id"] == cells[index]
+    assert cell["name"] == "Downtown, Chinatown"
+    assert len(cell["b"]) == 6
+    assert -77.2 < cell["b"][0][0] < -76.8 and 38.7 < cell["b"][0][1] < 39.1   # [lng, lat]
+    assert 38.7 < cell["c"][0] < 39.1 and -77.2 < cell["c"][1] < -76.8         # [lat, lng]
+    assert len(cell["n"]) == 6
+    for other in cell["n"]:
+        assert index in hexes["cells"][other]["n"]                              # symmetric
+    unnamed = next(c for i, c in enumerate(hexes["cells"]) if i != index)
+    assert unnamed["name"] is None
+
+
+def test_main_writes_the_three_files(tmp_path):
+    source = tmp_path / "feed.csv"
+    write_csv(source, [
+        make_row(),
+        make_row(START_DATE="6/1/2024, 7:00:00 AM", OFFENSE="burglary"),
+        make_row(LATITUDE=ARLINGTON[0], LONGITUDE=ARLINGTON[1]),
+    ])
+    out = tmp_path / "data"
+    code = bd.main(["--input", str(source), "--out", str(out), "--end", "2026-12-07", "--min-rows", "1"])
+    assert code == 0
+    incidents = json.loads((out / "incidents.json").read_text(encoding="utf-8"))
+    hexes = json.loads((out / "hexes.json").read_text(encoding="utf-8"))
+    meta = json.loads((out / "meta.json").read_text(encoding="utf-8"))
+    assert incidents["day"] == [882, 1799]
+    assert incidents["offense"] == [4, 3]
+    assert {len(v) for v in incidents.values()} == {2}
+    assert all(0 <= h < len(hexes["cells"]) for h in incidents["hex"])
+    assert meta["epoch"] == "2022-01-01"
+    assert meta["last_day"] == 1799
+    assert meta["last_date"] == "2026-12-05"
+    assert meta["rows"] == {"downloaded": 3, "kept": 2, "dropped_outside": 1}
+    assert [o["label"] for o in meta["offenses"]][:4] == ["homicide", "sex abuse", "assault w/dangerous weapon", "robbery"]
+    assert [o["group"] for o in meta["offenses"]] == ["violent"] * 4 + ["property"] * 5
+    assert [b["label"] for b in meta["bands"]] == ["Day", "Evening", "Late night"]
+    assert sorted(p.name for p in out.iterdir()) == ["hexes.json", "incidents.json", "meta.json"]
+
+
+def test_main_fails_cleanly_on_a_bad_feed(tmp_path, capsys):
+    source = tmp_path / "feed.csv"
+    row = make_row()
+    del row["LATITUDE"]
+    write_csv(source, [row])
+    out = tmp_path / "data"
+    code = bd.main(["--input", str(source), "--out", str(out), "--end", "2026-12-07", "--min-rows", "1"])
+    assert code == 1
+    assert "LATITUDE" in capsys.readouterr().err
+    assert not (out / "incidents.json").exists()
+
+
+def test_main_fails_when_too_many_rows_are_unreadable(tmp_path):
+    source = tmp_path / "feed.csv"
+    write_csv(source, [make_row(), make_row(OFFENSE="jaywalking")])
+    code = bd.main(["--input", str(source), "--out", str(tmp_path / "data"), "--end", "2026-12-07", "--min-rows", "1"])
+    assert code == 1
