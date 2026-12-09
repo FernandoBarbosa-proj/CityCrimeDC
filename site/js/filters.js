@@ -9,6 +9,26 @@ const GROUPS = [
 ];
 const PRESET_LABELS = [['12', '12 months'], ['24', '24 months'], ['all', 'Since 2022']];
 
+// Quick buttons over the four time bands (Morning, Afternoon, Evening, Late night).
+// The Day and Night rows only make sense with exactly those four bands.
+const DAY = [0, 1];
+const NIGHT = [2, 3];
+const BAND_GROUPS = [
+  ['all', 'All day', null, null],
+  ['day', 'Day', '6 a.m.–6 p.m.', DAY],
+  ['night', 'Night', '6 p.m.–6 a.m.', NIGHT],
+];
+
+// 'all', 'day' or 'night' when the bands match that button exactly, else null.
+export function bandGroupOf(bands) {
+  if (bands.every(Boolean)) return 'all';
+  if (bands.length !== 4) return null;
+  for (const [key, , , indices] of BAND_GROUPS) {
+    if (indices && bands.every((on, i) => on === indices.includes(i))) return key;
+  }
+  return null;
+}
+
 function rangeText(state) {
   return `${formatMonth(monthIndexOfDay(state.dayFrom))} – ${formatMonth(monthIndexOfDay(state.dayTo))}`;
 }
@@ -23,9 +43,8 @@ export function describeFilters(state, meta) {
   else if (ticked.length === 1) crime = ticked[0].label;
   else crime = `${ticked.length} offense types`;
 
-  const time = state.bands.every(Boolean)
-    ? 'all day'
-    : meta.bands.filter((_, i) => state.bands[i]).map(b => b.label).join(', ');
+  const time = { all: 'all day', day: 'Day', night: 'Night' }[bandGroupOf(state.bands)]
+    ?? meta.bands.filter((_, i) => state.bands[i]).map(b => b.label).join(', ');
 
   const preset = PRESET_LABELS.find(([key]) => key === state.preset);
   const period = preset ? preset[1] : rangeText(state);
@@ -49,6 +68,14 @@ export function createFilters(root, meta, state, onChange, { summary = null } = 
     const box = el('input', { type: 'checkbox', onchange: () => { state.offenses[i] = box.checked; changed(); } });
     return { box, label: el('label', { class: 'check' }, [box, el('span', { text: offense.label })]) };
   });
+
+  const bandGroupButtons = meta.bands.length !== 4 ? [] : BAND_GROUPS.map(([key, label, hours, indices]) => ({
+    key,
+    button: el('button', {
+      type: 'button', class: 'chip',
+      onclick: () => { state.bands = meta.bands.map((_, i) => !indices || indices.includes(i)); changed(); },
+    }, hours ? [label, ' ', el('small', { text: hours })] : [label]),
+  }));
 
   const bandButtons = meta.bands.map((band, i) => el('button', {
     type: 'button', class: 'chip',
@@ -95,6 +122,8 @@ export function createFilters(root, meta, state, onChange, { summary = null } = 
       button.setAttribute('aria-pressed', String(wanted.every((on, i) => on === state.offenses[i])));
     }
     offenseBoxes.forEach(({ box }, i) => { box.checked = state.offenses[i]; });
+    const bandGroup = bandGroupOf(state.bands);
+    for (const { key, button } of bandGroupButtons) button.setAttribute('aria-pressed', String(bandGroup === key));
     bandButtons.forEach((button, i) => button.setAttribute('aria-pressed', String(state.bands[i])));
     for (const { key, button } of presetButtons) {
       button.setAttribute('aria-pressed', String(state.preset === key));
@@ -123,7 +152,10 @@ export function createFilters(root, meta, state, onChange, { summary = null } = 
       el('div', { class: 'row' }, groupButtons.map(g => g.button)),
       el('div', { class: 'row' }, offenseBoxes.map(o => o.label)),
     ]),
-    group('filter-time-of-day', 'Time of day', [el('div', { class: 'row' }, bandButtons)]),
+    group('filter-time-of-day', 'Time of day', [
+      bandGroupButtons.length ? el('div', { class: 'row' }, bandGroupButtons.map(g => g.button)) : null,
+      el('div', { class: 'row' }, bandButtons),
+    ]),
     group('filter-period', 'Period', [
       el('div', { class: 'row' }, presetButtons.map(p => p.button)),
       el('div', { class: 'row' }, [from, to, rangeLabel]),

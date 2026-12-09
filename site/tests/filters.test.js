@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { describeFilters } from '../js/filters.js';
+import { describeFilters, bandGroupOf } from '../js/filters.js';
 import { defaultState } from '../js/state.js';
 import { monthStartDay, monthEndDay } from '../js/dates.js';
 
@@ -37,6 +37,23 @@ test('describeFilters: one offense, none, several, all', () => {
   assert.equal(describeFilters({ ...defaultState(meta), offenses: three }, meta), 'Filters: 3 offense types · all day · 24 months');
   const all = meta.offenses.map(() => true);
   assert.equal(describeFilters({ ...defaultState(meta), offenses: all, preset: 'all' }, meta), 'Filters: All crime · all day · Since 2022');
+});
+
+test('describeFilters: Day and Night name their pairs of bands', () => {
+  const at = bands => describeFilters({ ...defaultState(meta), bands }, meta);
+  assert.equal(at([true, true, false, false]), 'Filters: Violent · Day · 24 months');
+  assert.equal(at([false, false, true, true]), 'Filters: Violent · Night · 24 months');
+  assert.equal(at([false, false, false, true]), 'Filters: Violent · Late night · 24 months');
+  assert.equal(at([true, false, true, false]), 'Filters: Violent · Morning, Evening · 24 months');
+});
+
+test('bandGroupOf names the quick button that matches the bands exactly', () => {
+  assert.equal(bandGroupOf([true, true, true, true]), 'all');
+  assert.equal(bandGroupOf([true, true, false, false]), 'day');
+  assert.equal(bandGroupOf([false, false, true, true]), 'night');
+  assert.equal(bandGroupOf([false, false, false, true]), null);
+  assert.equal(bandGroupOf([true, false, true, false]), null);
+  assert.equal(bandGroupOf([true, true, false]), null);          // not four bands
 });
 
 test('describeFilters: a custom period uses the month range', () => {

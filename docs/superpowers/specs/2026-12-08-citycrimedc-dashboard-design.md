@@ -180,6 +180,9 @@ A bar above the map.
   checkboxes for individual offenses. The buttons set the checkboxes.
 - **Time of day:** four toggles, Morning, Afternoon, Evening, Late night,
   labelled with their hours, all on by default. At least one stays on.
+  Above them, quick buttons All day, Day (6 a.m.–6 p.m., Morning and
+  Afternoon) and Night (6 p.m.–6 a.m., Evening and Late night) set the four
+  toggles, the way Violent, Property and All set the offense checkboxes.
 - **Period:** presets 12 months, 24 months (default), Since 2022; plus a
   two-handle slider by month for a custom range. Presets end at the newest
   incident date in `meta.json`.
