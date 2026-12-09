@@ -50,7 +50,7 @@ export function classOf(score, breaks) {
 export function percentileOf(scores, i) {
   let lower = 0;
   for (let k = 0; k < scores.length; k++) if (scores[k] < scores[i]) lower++;
-  return Math.floor((lower / scores.length) * 100);
+  return Math.floor((lower * 100) / scores.length);
 }
 
 // cells: null for the whole city, or a Set of hexagon indices.

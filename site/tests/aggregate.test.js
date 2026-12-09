@@ -68,6 +68,11 @@ test('percentileOf is the share of cells with a lower score', () => {
   assert.deepEqual([0, 1, 2].map(i => percentileOf(scores, i)), [0, 33, 66]);
 });
 
+test('percentileOf is exact for every rank among 100 cells', () => {
+  const scores = Array.from({ length: 100 }, (_, k) => k);
+  assert.deepEqual(scores.map((_, i) => percentileOf(scores, i)), scores);
+});
+
 test('summarize citywide', () => {
   const s = summarize(inc, all, null, starts);
   assert.equal(s.total, 5);
