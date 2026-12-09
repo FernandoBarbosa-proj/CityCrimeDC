@@ -62,7 +62,8 @@ crime happened. The dashboard derives time of day from `START_DATE` instead.
 
 ## Architecture
 
-Two independent parts joined by two data files.
+Two independent parts joined by three data files (`meta.json`, `hexes.json`,
+`incidents.json`).
 
 ```
 DC feed ──> pipeline (Python, GitHub Actions, daily) ──> incidents.json, hexes.json, meta.json
@@ -116,7 +117,7 @@ docs/superpowers/specs/  this document
    pause between them. `--input <file>` skips the download and reads a local
    CSV, for tests and offline work.
 2. **Validate.** Stop with a non-zero exit code if any required column is
-   missing, if fewer than 100,000 rows are returned, or if the newest
+   missing, if fewer than 125,000 rows are returned, or if the newest
    `REPORT_DAT` is more than 7 days old. Also stop if more than 1% of rows
    cannot be read (unknown offense, unparseable time or coordinates).
 3. **Transform** each row: occurrence time, time band, incident date, offense
@@ -128,7 +129,9 @@ docs/superpowers/specs/  this document
      centre, the indices of its neighbours within the universe, and a
      neighbourhood name. The name is the most common `NEIGHBORHOOD_CLUSTER`
      among all incidents ever recorded in the cell, translated through
-     `clusters.csv`; cells with no incidents have no name.
+     `clusters.csv`. Cells with no incidents take the most common name
+     among their named neighbours, spreading outwards ring by ring until
+     every reachable cell has a name.
    - `incidents.json`: four parallel arrays, sorted by date: `hex` (index into
      `hexes.json`), `offense` (0–8), `band` (0–2), `day` (days since
      2022-01-01). Expected size about 2 MB before compression.
@@ -243,10 +246,17 @@ wide, the panel moves beneath the map and the filter bar wraps.
 
 ## Testing
 
-- **Pipeline (pytest):** against `fixture.csv`, check time-band derivation
-  from `START_DATE`, the `REPORT_DAT` fallback, dropping of pre-2022 and
-  out-of-boundary rows, offense coding, output file shapes, and that
-  validation fails on a missing column and on too few rows.
+- **Pipeline (pytest):** there is no fixture file. The tests build rows in
+  code (`make_row()` in `test_build_data.py`, a valid row that each test
+  modifies) and, where a file is needed, write a small CSV to a temporary
+  directory; `conftest.py` only puts `pipeline/` on the import path. Downloads
+  are tested with a stubbed `urlopen` and a stubbed `sleep`, so no test uses
+  the network. They check time-band derivation from `START_DATE`, the
+  `REPORT_DAT` fallback, dropping of pre-2022, out-of-boundary and future
+  rows, offense coding, naming of quiet cells, output file shapes, and that
+  the run fails on a missing column, too few rows, too many unreadable or
+  dropped rows, a shrinking feed, an incomplete download and inconsistent
+  output files.
 - **Counting logic (Node test runner):** on a small hand-built grid, check
   filtering by offense, band and period; own and area counts; the weighted
   score; the percentile; quantile class breaks; and that breaks do not change
@@ -262,3 +272,29 @@ wide, the panel moves beneath the map and the filter bar wraps.
 - Per-resident crime rates.
 - Statistical hot-spot testing (Getis-Ord).
 - A custom domain.
+
+## As built
+
+Recorded after the first version was finished, where the build differs from
+or adds to the design above.
+
+- **Start-up order.** The page creates the legend, footer, filter bar and
+  address search before the map, so the map container already has its final
+  size when MapLibre measures it. The side panel and URL hash are produced as
+  soon as the data has loaded; the map is shaded when it is ready.
+- **Basemap.** The style is fetched in parallel with the data, with an 8 s
+  timeout. The map waits for the style (`style.load`), not for the tiles. If
+  the style cannot be fetched, or MapLibre rejects it, the map falls back to a
+  blank background and the page says "Street map unavailable. Showing crime
+  data only."
+- **Address search** gives up after 10 s.
+- **Pipeline completeness checks.** Besides the checks in "Validate", the
+  pipeline refuses to publish when:
+  - the download is shorter than its `Content-Length` header, or the
+    connection breaks mid-body (both retried like other download failures);
+  - the feed has more than 2% fewer rows than the published run (the workflow
+    passes the live `meta.json` with `--previous`; a first run has none);
+  - more than 1% of rows fall outside the grid or after the end date (rows
+    before 2022 are expected and not counted);
+  - the written files, read back, disagree with each other (array lengths,
+    `rows.kept`, index ranges, `last_day`, unnamed cells, epoch).

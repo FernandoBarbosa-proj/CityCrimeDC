@@ -15,8 +15,17 @@ a hexagon for detail, and search for an address.
   browser.
 - `.github/workflows/update.yml` runs the pipeline every day and publishes the
   site to GitHub Pages. If a run fails, the site keeps the previous day's data.
+- One-time setup: in the repository, Settings → Pages → Source: "GitHub
+  Actions".
 
-Design notes are in `docs/superpowers/specs/`.
+Design notes are in `docs/`.
+
+## If the daily update fails
+
+The site keeps the previous data. Open the Actions tab, read the failed step,
+and re-run the workflow; the feed sometimes times out. The pipeline refuses to
+publish if the download is incomplete, if the feed shrinks by more than 2%, or
+if too many rows are unusable.
 
 ## Run it locally
 
