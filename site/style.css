@@ -89,7 +89,6 @@ button { cursor: pointer; }
 .headline { margin: 6px 0 0; }
 .headline strong { font-size: 22px; }
 .compare { margin: 4px 0 0; color: var(--text-2); }
-.chart-note { margin: 6px 0 0; font-size: 12px; color: var(--text-2); }
 
 /* Bar charts: one hue, thin bars, value at the tip */
 .bars { display: grid; gap: 5px; }

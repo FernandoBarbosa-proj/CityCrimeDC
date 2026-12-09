@@ -61,7 +61,6 @@ export function renderPanel(root, { meta, state, summary, location, onClose }) {
     offenseRows.length ? bars(offenseRows) : el('p', { text: 'No crime type is selected.' }),
     el('h3', { text: 'By time of day' + scope }),
     bars(bandRows),
-    el('p', { class: 'chart-note', text: 'Day covers 12 hours; Evening and Late night cover 6 each.' }),
     el('h3', { text: 'By year since 2022 (all years)' + scope }),
     bars(yearRows),
   );

@@ -48,7 +48,8 @@ node --test "site/tests/*.test.js"
 ## Data notes
 
 - Time of day comes from when each crime began, not from the feed's `SHIFT`
-  column, which records when the police report was taken.
+  column, which records when the police report was taken. It is split into
+  four six-hour bands: Morning, Afternoon, Evening and Late night.
 - The map shows where reported crime occurs, not the risk per resident.
 
 Data: DC Open Data, Metropolitan Police Department. Basemap: OpenFreeMap and

@@ -43,7 +43,13 @@ def cell_index(cells):
 
 
 def test_band_for_hour():
-    assert [bd.band_for_hour(h) for h in (0, 5, 6, 17, 18, 23)] == [2, 2, 0, 0, 1, 1]
+    hours = (0, 5, 6, 11, 12, 17, 18, 23)
+    assert [bd.band_for_hour(h) for h in hours] == [3, 3, 0, 0, 1, 1, 2, 2]
+
+
+def test_bands_are_four_equal_six_hour_blocks():
+    assert [label for label, _hours in bd.BANDS] == ["Morning", "Afternoon", "Evening", "Late night"]
+    assert [sum(1 for h in range(24) if bd.band_for_hour(h) == b) for b in range(4)] == [6, 6, 6, 6]
 
 
 def test_parse_time():
@@ -70,7 +76,7 @@ def test_grid_covers_the_district(cells):
 
 def test_transform_uses_occurrence_time_not_shift(cell_index):
     incidents, counts, _ = bd.transform([make_row()], cell_index, END)
-    assert incidents["band"] == [1]          # 11:30 PM is Evening, although SHIFT says day
+    assert incidents["band"] == [2]          # 11:30 PM is Evening, although SHIFT says day
     assert incidents["day"] == [1799]        # 2026-12-05
     assert incidents["offense"] == [3]       # robbery
     assert incidents["hex"] == [cell_index[h3.latlng_to_cell(38.8977, -77.0365, 9)]]
@@ -79,7 +85,7 @@ def test_transform_uses_occurrence_time_not_shift(cell_index):
 
 def test_transform_falls_back_to_report_time(cell_index):
     incidents, _, _ = bd.transform([make_row(START_DATE="")], cell_index, END)
-    assert incidents["band"] == [0]          # 9:00 AM report time is Day
+    assert incidents["band"] == [0]          # 9:00 AM report time is Morning
     assert incidents["day"] == [1800]        # 2026-12-06
 
 
@@ -113,7 +119,7 @@ def test_transform_sorts_by_day_and_keeps_arrays_aligned(cell_index):
     incidents, _, _ = bd.transform(rows, cell_index, END)
     assert incidents["day"] == [0, 1799]
     assert incidents["offense"] == [8, 0]
-    assert incidents["band"] == [0, 2]
+    assert incidents["band"] == [1, 3]       # noon is Afternoon, 2 AM is Late night
 
 
 def test_transform_collects_cluster_votes(cell_index):
@@ -289,7 +295,8 @@ def test_main_writes_the_three_files(tmp_path):
     assert meta["rows"] == {"downloaded": 101, "kept": 100, "dropped_outside": 1}
     assert [o["label"] for o in meta["offenses"]][:4] == ["homicide", "sex abuse", "assault w/dangerous weapon", "robbery"]
     assert [o["group"] for o in meta["offenses"]] == ["violent"] * 4 + ["property"] * 5
-    assert [b["label"] for b in meta["bands"]] == ["Day", "Evening", "Late night"]
+    assert [b["label"] for b in meta["bands"]] == ["Morning", "Afternoon", "Evening", "Late night"]
+    assert [b["hours"] for b in meta["bands"]] == ["6 a.m.–noon", "noon–6 p.m.", "6 p.m.–midnight", "midnight–6 a.m."]
     assert sorted(p.name for p in out.iterdir()) == ["hexes.json", "incidents.json", "meta.json"]
 
 
@@ -393,6 +400,18 @@ def test_verify_output_rejects_misaligned_arrays(tmp_path):
     incidents["band"].pop()
     (out / "incidents.json").write_text(json.dumps(incidents), encoding="utf-8")
     with pytest.raises(bd.FeedError, match="length"):
+        bd.verify_output(out)
+
+
+def test_verify_output_rejects_a_band_table_of_the_wrong_size(tmp_path):
+    source = tmp_path / "feed.csv"
+    write_csv(source, [make_row()])
+    out = tmp_path / "data"
+    assert bd.main(["--input", str(source), "--out", str(out), "--end", "2026-12-07", "--min-rows", "1"]) == 0
+    meta = json.loads((out / "meta.json").read_text(encoding="utf-8"))
+    meta["bands"].append({"label": "Extra", "hours": "?"})
+    (out / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    with pytest.raises(bd.FeedError, match="bands"):
         bd.verify_output(out)
 
 

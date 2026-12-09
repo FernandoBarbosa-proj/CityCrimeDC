@@ -14,22 +14,22 @@ const hexes = [
 const inc = {
   hex:     [0, 0, 1, 2, 2, 2],
   offense: [3, 5, 3, 3, 0, 3],
-  band:    [0, 0, 1, 2, 2, 0],
+  band:    [0, 0, 1, 2, 3, 0],
   day:     [10, 10, 400, 800, 800, 900],
 };
 const violent = [true, true, true, true, false, false, false, false, false];
-const all = { offenses: violent, bands: [true, true, true], dayFrom: 0, dayTo: 1000 };
+const all = { offenses: violent, bands: [true, true, true, true], dayFrom: 0, dayTo: 1000 };
 const starts = [{ year: 2022, startDay: 0 }, { year: 2023, startDay: 365 }, { year: 2024, startDay: 730 }];
 
 test('ownCounts applies offense, band and period filters', () => {
   assert.deepEqual([...ownCounts(inc, 3, all)], [1, 1, 3]);
-  assert.deepEqual([...ownCounts(inc, 3, { ...all, bands: [true, false, false] })], [1, 0, 1]);
+  assert.deepEqual([...ownCounts(inc, 3, { ...all, bands: [true, false, false, false] })], [1, 0, 1]);
   assert.deepEqual([...ownCounts(inc, 3, { ...all, dayTo: 500 })], [1, 1, 0]);
   assert.deepEqual([...ownCounts(inc, 3, { ...all, dayFrom: 10, dayTo: 10 })], [1, 0, 0]);
 });
 
 test('ownCounts can ignore the band filter', () => {
-  const f = { ...all, bands: [true, false, false] };
+  const f = { ...all, bands: [true, false, false, false] };
   assert.deepEqual([...ownCounts(inc, 3, f, { allBands: true })], [1, 1, 3]);
 });
 
@@ -57,7 +57,7 @@ test('classOf maps a score to 0 (none) or 1 to 5', () => {
 });
 
 test('breaks from all bands do not move when a band is turned off', () => {
-  const night = { ...all, bands: [false, false, true] };
+  const night = { ...all, bands: [false, false, false, true] };
   const breaksAll = classBreaks(weightedScores(ownCounts(inc, 3, all), hexes));
   const breaksNight = classBreaks(weightedScores(ownCounts(inc, 3, night, { allBands: true }), hexes));
   assert.deepEqual(breaksNight, breaksAll);
@@ -85,15 +85,15 @@ test('summarize citywide', () => {
   const s = summarize(inc, all, null, starts);
   assert.equal(s.total, 5);
   assert.deepEqual(s.byOffense, [1, 0, 0, 4, 0, 0, 0, 0, 0]);
-  assert.deepEqual(s.byBand, [2, 1, 2]);
+  assert.deepEqual(s.byBand, [2, 1, 1, 1]);
   assert.deepEqual(s.byYear, [{ year: 2022, count: 1 }, { year: 2023, count: 1 }, { year: 2024, count: 3 }]);
 });
 
 test('summarize: band chart ignores the band filter, year chart ignores the period', () => {
-  const f = { ...all, bands: [true, false, false], dayTo: 500 };
+  const f = { ...all, bands: [true, false, false, false], dayTo: 500 };
   const s = summarize(inc, f, null, starts);
   assert.equal(s.total, 1);
-  assert.deepEqual(s.byBand, [1, 1, 0]);
+  assert.deepEqual(s.byBand, [1, 1, 0, 0]);
   assert.deepEqual(s.byYear.map(y => y.count), [1, 0, 1]);
 });
 

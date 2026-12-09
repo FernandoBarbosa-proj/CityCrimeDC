@@ -49,8 +49,10 @@ OFFENSES = (
     ("motor vehicle theft", "property"),
     ("arson", "property"),
 )
+# Four equal six-hour bands, so that their counts can be compared directly.
 BANDS = (
-    ("Day", "6 a.m.–6 p.m."),
+    ("Morning", "6 a.m.–noon"),
+    ("Afternoon", "noon–6 p.m."),
     ("Evening", "6 p.m.–midnight"),
     ("Late night", "midnight–6 a.m."),
 )
@@ -75,11 +77,8 @@ def parse_time(text: str) -> datetime:
 
 
 def band_for_hour(hour: int) -> int:
-    if hour < 6:
-        return 2
-    if hour < 18:
-        return 0
-    return 1
+    """0 Morning 06-11, 1 Afternoon 12-17, 2 Evening 18-23, 3 Late night 00-05."""
+    return (hour - 6) % 24 // 6
 
 
 def load_grid(boundary_path) -> list[str]:
@@ -275,6 +274,8 @@ def verify_output(out_dir):
             problems.append(f"incident arrays differ in length: {lengths}")
         elif lengths["day"] != meta["rows"]["kept"]:
             problems.append(f"{lengths['day']} incidents but meta says {meta['rows']['kept']} were kept")
+        if len(meta["bands"]) != len(BANDS):
+            problems.append(f"meta lists {len(meta['bands'])} bands, expected {len(BANDS)}")
         limits = {"hex": len(cells), "offense": len(meta["offenses"]), "band": len(meta["bands"])}
         for key, limit in limits.items():
             if any(not 0 <= value < limit for value in columns[key]):

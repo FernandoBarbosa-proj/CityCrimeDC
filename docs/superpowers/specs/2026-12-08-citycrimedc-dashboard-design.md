@@ -41,10 +41,12 @@ crime happened. The dashboard derives time of day from `START_DATE` instead.
 ## Definitions
 
 - **Occurrence time:** `START_DATE`; if empty, `REPORT_DAT`.
-- **Time bands** (from the occurrence hour, local time):
-  - Day: 06:00–17:59
-  - Evening: 18:00–23:59
-  - Late night: 00:00–05:59
+- **Time bands** (from the occurrence hour, local time), four of six hours
+  each so that their counts are directly comparable:
+  - Morning (code 0): 06:00–11:59
+  - Afternoon (code 1): 12:00–17:59
+  - Evening (code 2): 18:00–23:59
+  - Late night (code 3): 00:00–05:59
 - **Incident date:** the calendar date of the occurrence time. Incidents that
   occurred before 2022-01-01 are dropped, because the feed only includes those
   reported from 2022 onward and coverage of earlier dates is partial.
@@ -133,7 +135,7 @@ docs/superpowers/specs/  this document
      among their named neighbours, spreading outwards ring by ring until
      every reachable cell has a name.
    - `incidents.json`: four parallel arrays, sorted by date: `hex` (index into
-     `hexes.json`), `offense` (0–8), `band` (0–2), `day` (days since
+     `hexes.json`), `offense` (0–8), `band` (0–3), `day` (days since
      2022-01-01). Expected size about 2 MB before compression.
    - `meta.json`: build time, newest incident date, row counts (downloaded,
      kept, dropped by reason), offense labels and groups, band labels.
@@ -154,7 +156,7 @@ One page, no build step, no framework. JavaScript as native ES modules.
 - **Colour:** a single-hue blue sequential ramp, five classes, by weighted score.
   Cells with a weighted score of zero are not drawn.
 - **Class breaks:** quantiles (20/40/60/80th percentiles) of the non-zero
-  weighted scores, computed with all three time bands included regardless of
+  weighted scores, computed with all four time bands included regardless of
   the time-of-day filter. Turning a band off therefore makes the map lighter
   against the same breaks, which keeps day and night directly comparable.
   Breaks are recomputed only when the crime-type or period filter changes.
@@ -169,8 +171,8 @@ A bar above the map.
 
 - **Crime type:** buttons Violent (default), Property, All; beneath them nine
   checkboxes for individual offenses. The buttons set the checkboxes.
-- **Time of day:** three toggles, Day, Evening, Late night, labelled with
-  their hours, all on by default.
+- **Time of day:** four toggles, Morning, Afternoon, Evening, Late night,
+  labelled with their hours, all on by default. At least one stays on.
 - **Period:** presets 12 months, 24 months (default), Since 2022; plus a
   two-handle slider by month for a custom range. Presets end at the newest
   incident date in `meta.json`.
@@ -181,7 +183,7 @@ Citywide by default; location view after a click or an address search.
 
 - **Headline:** number of incidents matching the filters.
 - **By offense:** horizontal bars, one per offense type included in the filter.
-- **By time of day:** three bars. This chart ignores the time-of-day filter so
+- **By time of day:** four bars. This chart ignores the time-of-day filter so
   the comparison is always visible.
 - **Trend:** bars per calendar year since 2022. It ignores the period filter.
   The current year is drawn differently and labelled "so far".
@@ -297,4 +299,5 @@ or adds to the design above.
   - more than 1% of rows fall outside the grid or after the end date (rows
     before 2022 are expected and not counted);
   - the written files, read back, disagree with each other (array lengths,
-    `rows.kept`, index ranges, `last_day`, unnamed cells, epoch).
+    `rows.kept`, index ranges, the number of time bands, `last_day`, unnamed
+    cells, epoch).
