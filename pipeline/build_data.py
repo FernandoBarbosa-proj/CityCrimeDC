@@ -5,6 +5,7 @@ import argparse
 import csv
 import http.client
 import json
+import re
 import shutil
 import sys
 import tempfile
@@ -28,6 +29,13 @@ MAX_STALE_DAYS = 7
 MAX_BAD_SHARE = 0.01
 MAX_DROPPED_SHARE = 0.01
 MAX_SHRINK = 0.02
+# Block addresses for the search box. A range that touches more hundred-blocks
+# than this is a data error and cannot place a house number; a full feed with
+# fewer blocks than MIN_BLOCKS has probably lost or renamed its BLOCK column.
+MAX_BLOCK_HUNDREDS = 3
+MIN_BLOCKS = 5_000
+BLOCK_RANGE = re.compile(r"^(\d+)\s*-\s*(\d+)\s*block of\s+(.+)$")
+BLOCK_SINGLE = re.compile(r"^(\d+)\s+block of\s+(.+)$")
 REQUIRED_COLUMNS = (
     "LATITUDE",
     "LONGITUDE",
@@ -128,6 +136,81 @@ def transform(rows, cell_index, end):
         "day": [r[0] for r in records],
     }
     return incidents, dict(counts), dict(votes)
+
+
+def parse_block(text):
+    """Read the feed's BLOCK text.
+
+    Returns ("range", low, high, street) for "1400 - 1499 block of p street nw",
+    ("corner", street, street) with the streets in alphabetical order for
+    "14th street nw and u street nw", or None for anything else (bridges,
+    underpasses, circles, and ranges too wide to mean one block).
+    """
+    text = " ".join((text or "").lower().split())
+    match = BLOCK_RANGE.match(text)
+    if match:
+        low, high = int(match[1]), int(match[2])
+        if low <= high and high // 100 - low // 100 < MAX_BLOCK_HUNDREDS:
+            return ("range", low, high, match[3])
+        return None
+    match = BLOCK_SINGLE.match(text)
+    if match:
+        return ("range", int(match[1]), int(match[1]) + 99, match[2])
+    parts = [part.strip() for part in text.split(" and ")]
+    if len(parts) == 2 and all(parts) and parts[0] != parts[1]:
+        return ("corner", *sorted(parts))
+    return None
+
+
+def _commonest(counter):
+    """The key with the most votes; the lower key on a tie."""
+    return min(counter.items(), key=lambda item: (-item[1], item[0]))[0]
+
+
+def build_blocks(rows, cell_index):
+    """Index of the block addresses in the feed, for address suggestions.
+
+    The feed's ranges are irregular and overlap ("1343 - 1422", "1401 - 1498"),
+    so they are folded into standard hundred-blocks ("1300–1399", "1400–1499").
+    Each block points at the hexagon most of its incidents fall in. A range
+    that lies inside one hundred-block says more about where that block is than
+    one that straddles two, so straddling ranges decide only where nothing
+    better exists. Streets are stored once and referred to by position.
+    """
+    inside: dict[tuple, Counter] = defaultdict(Counter)
+    straddling: dict[tuple, Counter] = defaultdict(Counter)
+    corners: dict[tuple, Counter] = defaultdict(Counter)
+    for row in rows:
+        block = parse_block(row.get("BLOCK"))
+        if block is None:
+            continue
+        try:
+            cell = h3.latlng_to_cell(float(row["LATITUDE"]), float(row["LONGITUDE"]), RES)
+        except (KeyError, ValueError, TypeError):
+            continue
+        index = cell_index.get(cell)
+        if index is None:
+            continue
+        if block[0] == "corner":
+            corners[block[1:]][index] += 1
+            continue
+        _kind, low, high, street = block
+        hundreds = range(low // 100, high // 100 + 1)
+        votes = inside if len(hundreds) == 1 else straddling
+        for hundred in hundreds:
+            votes[(street, hundred)][index] += 1
+    blocks = {key: _commonest(inside.get(key) or straddling[key]) for key in {*inside, *straddling}}
+    names = sorted({street for street, _hundred in blocks} | {street for pair in corners for street in pair})
+    position = {name: i for i, name in enumerate(names)}
+    return {
+        "streets": names,
+        # The first block of a street starts at number 1, not 0.
+        "ranges": sorted(
+            [position[street], max(1, hundred * 100), hundred * 100 + 99, best]
+            for (street, hundred), best in blocks.items()
+        ),
+        "corners": sorted([position[a], position[b], _commonest(counter)] for (a, b), counter in corners.items()),
+    }
 
 
 def read_rows(path):
@@ -288,6 +371,20 @@ def verify_output(out_dir):
             problems.append(f"{unnamed} cells have no name")
         if meta["epoch"] != "2022-01-01":
             problems.append(f"epoch is {meta['epoch']}")
+        blocks = json.loads((out / "blocks.json").read_text(encoding="utf-8"))
+        streets = blocks["streets"]
+        if not all(isinstance(name, str) and name for name in streets):
+            problems.append("block index has a street without a name")
+        bad_ranges = sum(
+            1 for s, low, high, h in blocks["ranges"]
+            if not (0 <= s < len(streets) and 0 <= low <= high and 0 <= h < len(cells))
+        )
+        bad_corners = sum(
+            1 for a, b, h in blocks["corners"]
+            if not (0 <= a < len(streets) and 0 <= b < len(streets) and 0 <= h < len(cells))
+        )
+        if bad_ranges or bad_corners:
+            problems.append(f"block index has {bad_ranges} bad ranges and {bad_corners} bad corners")
     except (OSError, ValueError, KeyError, TypeError) as exc:
         raise FeedError(f"output files could not be checked: {exc!r}") from exc
     if problems:
@@ -317,7 +414,8 @@ def main(argv=None):
         if args.previous:
             check_previous(args.previous, len(rows))
         cells = load_grid(HERE / "dc_boundary.geojson")
-        incidents, counts, votes = transform(rows, {cell: i for i, cell in enumerate(cells)}, end)
+        cell_index = {cell: i for i, cell in enumerate(cells)}
+        incidents, counts, votes = transform(rows, cell_index, end)
         bad = counts.get("dropped_bad_row", 0)
         if bad > MAX_BAD_SHARE * len(rows):
             raise FeedError(f"{bad} of {len(rows)} rows could not be read")
@@ -330,6 +428,11 @@ def main(argv=None):
     out.mkdir(parents=True, exist_ok=True)
     _write_json(out / "hexes.json", build_hexes(cells, votes, load_cluster_names(HERE / "clusters.csv")))
     _write_json(out / "incidents.json", incidents)
+    blocks = build_blocks(rows, cell_index)
+    if len(rows) >= MIN_ROWS and len(blocks["ranges"]) < MIN_BLOCKS:
+        # The map does not depend on this file, so publish, but say so loudly.
+        print(f"::warning::only {len(blocks['ranges'])} block addresses found; address suggestions will be thin")
+    _write_json(out / "blocks.json", blocks)
     _write_json(out / "meta.json", build_meta(incidents, counts, datetime.now(timezone.utc)))
     try:
         verify_output(out)

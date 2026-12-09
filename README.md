@@ -5,12 +5,13 @@ live. Live at https://fernandobarbosa-proj.github.io/CityCrimeDC/
 
 The map shades hexagons about 350 m across by how much crime happened in and
 around them. Visitors can filter by crime type, time of day and period, click
-a hexagon for detail, and search for an address.
+a hexagon for detail, and search for an address, with suggestions drawn from
+the block addresses in the crime data.
 
 ## How it works
 
 - `pipeline/build_data.py` downloads the DC Metropolitan Police crime feed from
-  2022 to yesterday and writes three JSON files.
+  2022 to yesterday and writes four JSON files.
 - `site/` is a static page that loads those files and does all filtering in the
   browser.
 - `.github/workflows/update.yml` runs the pipeline every day and publishes the

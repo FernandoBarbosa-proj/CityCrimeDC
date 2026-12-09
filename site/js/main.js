@@ -34,7 +34,7 @@ function renderFooter(root, meta) {
       el('p', { text: 'Time of day is when the crime began. For thefts discovered later it is the victim’s estimate.' }),
       el('p', { text: 'Only incidents reported inside DC are counted, so locations on the city’s edge look quieter than they are.' }),
       el('p', { text: 'The data covers nine serious offense types; simple assault, vandalism and drug offenses are not included.' }),
-      el('p', { text: 'Address searches are sent to OpenStreetMap’s Nominatim service and map tiles are loaded from OpenFreeMap; this site sets no cookies and runs no analytics.' }),
+      el('p', { text: 'Address suggestions come from the block addresses in the crime data and are matched in your browser; a block appears only if a crime was reported there since 2022. Pressing Go sends the search to OpenStreetMap’s Nominatim service. Map tiles are loaded from OpenFreeMap. This site sets no cookies and runs no analytics.' }),
       el('p', { text: 'Reported times are often rounded, with a surplus at exactly midnight and noon, so treat time of day as approximate.' }),
     ]),
     el('p', { class: 'credit', text: 'Created by Fernando C. Barbosa' }),
@@ -114,7 +114,11 @@ async function start() {
     document.getElementById('search'),
     document.getElementById('search-input'),
     document.getElementById('search-msg'),
-    { hexes, onFound: i => { select(i); if (map) map.focus(i); } },
+    {
+      hexes,
+      list: document.getElementById('search-list'),
+      onFound: i => { select(i); if (map) map.focus(i); },
+    },
   );
   render();
   map = await createMap('map', hexes, { onSelect: select, describe, style });

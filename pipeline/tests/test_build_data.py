@@ -15,6 +15,7 @@ PIPELINE = Path(__file__).resolve().parents[1]
 END = date(2026, 12, 7)
 WHITE_HOUSE = ("38.8977", "-77.0365")
 ARLINGTON = ("38.8816", "-77.0910")
+CAPITOL = ("38.8899", "-77.0091")
 
 
 def make_row(**over):
@@ -271,7 +272,98 @@ def test_build_hexes(cells, cell_index):
     assert any(hexes["cells"][other]["name"] == "Downtown, Chinatown" for other in cell["n"])
 
 
-def test_main_writes_the_three_files(tmp_path):
+def test_parse_block_reads_ranges_and_corners():
+    assert bd.parse_block("1400 - 1499 BLOCK OF 10TH STREET NW") == ("range", 1400, 1499, "10th street nw")
+    assert bd.parse_block("5246  - 5499 block of colorado avenue nw") == ("range", 5246, 5499, "colorado avenue nw")
+    assert bd.parse_block("300 - 326block of k street se") == ("range", 300, 326, "k street se")
+    # A block given by its first number alone covers that hundred.
+    assert bd.parse_block("2400 block of market street ne") == ("range", 2400, 2499, "market street ne")
+    # The two streets of a corner come back in alphabetical order.
+    assert bd.parse_block("euclid street nw and 14th street nw") == ("corner", "14th street nw", "euclid street nw")
+    assert bd.parse_block("14th street nw and euclid street nw") == ("corner", "14th street nw", "euclid street nw")
+
+
+@pytest.mark.parametrize("text", [
+    "", None, "interstate 295", "logan circle",
+    "connecticut avenue nw under q street nw",
+    "4280 - 45099 block of douglas street ne",     # far too wide to place a house number
+    "100 - 499 block of bates road ne",            # four hundred-blocks: still too wide
+    "1499 - 1400 block of p street nw",            # reversed
+    "p street nw and p street nw",
+    "a street nw and b street nw and c street nw",
+])
+def test_parse_block_rejects_what_it_cannot_place(text):
+    assert bd.parse_block(text) is None
+
+
+def test_build_blocks_indexes_streets_and_takes_the_commonest_hexagon(cell_index):
+    white_house = cell_index[h3.latlng_to_cell(float(WHITE_HOUSE[0]), float(WHITE_HOUSE[1]), bd.RES)]
+    rows = [
+        make_row(BLOCK="1600 - 1699 block of pennsylvania avenue nw"),
+        make_row(BLOCK="1600 - 1699 BLOCK OF PENNSYLVANIA AVENUE NW"),
+        make_row(BLOCK="1600 - 1699 block of pennsylvania avenue nw", LATITUDE=CAPITOL[0], LONGITUDE=CAPITOL[1]),
+        make_row(BLOCK="1700 - 1799 block of pennsylvania avenue nw"),
+        make_row(BLOCK="17th street nw and e street nw"),
+        make_row(BLOCK="logan circle"),
+        make_row(BLOCK="100 - 199 block of n street nw", LATITUDE=ARLINGTON[0], LONGITUDE=ARLINGTON[1]),
+        make_row(BLOCK="1 - 99 block of nowhere street nw", LATITUDE="not a number"),
+        make_row(),                                 # no BLOCK column at all
+    ]
+    assert bd.build_blocks(rows, cell_index) == {
+        "streets": ["17th street nw", "e street nw", "pennsylvania avenue nw"],
+        "ranges": [[2, 1600, 1699, white_house], [2, 1700, 1799, white_house]],
+        "corners": [[0, 1, white_house]],
+    }
+
+
+def test_build_blocks_folds_irregular_ranges_into_hundred_blocks(cell_index):
+    here = cell_index[h3.latlng_to_cell(float(WHITE_HOUSE[0]), float(WHITE_HOUSE[1]), bd.RES)]
+    there = cell_index[h3.latlng_to_cell(float(CAPITOL[0]), float(CAPITOL[1]), bd.RES)]
+    far = dict(LATITUDE=CAPITOL[0], LONGITUDE=CAPITOL[1])
+    rows = [
+        # Three incidents on a range that straddles the 1300 and 1400 blocks ...
+        *[make_row(BLOCK="1343 - 1422 block of wisconsin avenue nw", **far) for _ in range(3)],
+        # ... do not outvote one on a range that lies inside the 1400 block.
+        make_row(BLOCK="1401 - 1498 block of wisconsin avenue nw"),
+        make_row(BLOCK="1 - 49 block of wisconsin avenue nw"),
+    ]
+    assert bd.build_blocks(rows, cell_index)["ranges"] == [
+        [0, 1, 99, here],
+        [0, 1300, 1399, there],
+        [0, 1400, 1499, here],
+    ]
+
+
+def test_build_blocks_breaks_a_tie_by_the_lower_hexagon_index(cell_index):
+    here = cell_index[h3.latlng_to_cell(float(WHITE_HOUSE[0]), float(WHITE_HOUSE[1]), bd.RES)]
+    there = cell_index[h3.latlng_to_cell(float(CAPITOL[0]), float(CAPITOL[1]), bd.RES)]
+    rows = [
+        make_row(BLOCK="1 - 99 block of k street nw"),
+        make_row(BLOCK="1 - 99 block of k street nw", LATITUDE=CAPITOL[0], LONGITUDE=CAPITOL[1]),
+    ]
+    assert bd.build_blocks(rows, cell_index)["ranges"] == [[0, 1, 99, min(here, there)]]
+    assert bd.build_blocks(rows[::-1], cell_index)["ranges"] == [[0, 1, 99, min(here, there)]]
+
+
+def test_main_writes_the_block_index(tmp_path):
+    source = tmp_path / "feed.csv"
+    write_csv(source, [make_row(BLOCK="1600 - 1699 block of pennsylvania avenue nw") for _ in range(3)])
+    out = tmp_path / "data"
+    assert bd.main(["--input", str(source), "--out", str(out), "--end", "2026-12-07", "--min-rows", "1"]) == 0
+    blocks = json.loads((out / "blocks.json").read_text(encoding="utf-8"))
+    hexes = json.loads((out / "hexes.json").read_text(encoding="utf-8"))
+    assert blocks["streets"] == ["pennsylvania avenue nw"]
+    assert [r[:3] for r in blocks["ranges"]] == [[0, 1600, 1699]]
+    assert 0 <= blocks["ranges"][0][3] < len(hexes["cells"])
+    assert blocks["corners"] == []
+
+
+def test_main_writes_an_empty_block_index_for_a_feed_without_the_column(tmp_path):
+    out = write_good_output(tmp_path)
+    assert json.loads((out / "blocks.json").read_text(encoding="utf-8")) == {"streets": [], "ranges": [], "corners": []}
+
+
+def test_main_writes_the_four_files(tmp_path):
     source = tmp_path / "feed.csv"
     # 100 usable rows and one outside the District: 1 of 101 is just under the 1% limit.
     write_csv(source, [
@@ -297,7 +389,7 @@ def test_main_writes_the_three_files(tmp_path):
     assert [o["group"] for o in meta["offenses"]] == ["violent"] * 4 + ["property"] * 5
     assert [b["label"] for b in meta["bands"]] == ["Morning", "Afternoon", "Evening", "Late night"]
     assert [b["hours"] for b in meta["bands"]] == ["6 a.m.–noon", "noon–6 p.m.", "6 p.m.–midnight", "midnight–6 a.m."]
-    assert sorted(p.name for p in out.iterdir()) == ["hexes.json", "incidents.json", "meta.json"]
+    assert sorted(p.name for p in out.iterdir()) == ["blocks.json", "hexes.json", "incidents.json", "meta.json"]
 
 
 def test_main_fails_cleanly_on_a_bad_feed(tmp_path, capsys):
@@ -461,6 +553,34 @@ def test_verify_output_rejects_a_wrong_last_day(tmp_path):
     out = write_good_output(tmp_path)
     corrupt(out, "meta.json", lambda meta: meta.__setitem__("last_day", 1798))
     with pytest.raises(bd.FeedError, match="meta says 1798"):
+        bd.verify_output(out)
+
+
+def write_output_with_blocks(tmp_path):
+    source = tmp_path / "feed.csv"
+    write_csv(source, [
+        make_row(BLOCK="1600 - 1699 block of pennsylvania avenue nw"),
+        make_row(BLOCK="17th street nw and e street nw"),
+    ])
+    out = tmp_path / "data"
+    assert bd.main(["--input", str(source), "--out", str(out), "--end", "2026-12-07", "--min-rows", "1"]) == 0
+    return out
+
+
+@pytest.mark.parametrize("change", [
+    lambda b: b["ranges"][0].__setitem__(0, 99),          # street that does not exist
+    lambda b: b["ranges"][0].__setitem__(3, 10 ** 6),     # hexagon that does not exist
+    lambda b: b["ranges"][0].__setitem__(1, 5000),        # range that runs backwards
+    lambda b: b["corners"][0].__setitem__(1, -1),
+    lambda b: b["corners"][0].__setitem__(2, 10 ** 6),
+    lambda b: b["streets"].__setitem__(0, 7),
+    lambda b: b.pop("corners"),
+])
+def test_verify_output_rejects_a_broken_block_index(tmp_path, change):
+    out = write_output_with_blocks(tmp_path)
+    bd.verify_output(out)
+    corrupt(out, "blocks.json", change)
+    with pytest.raises(bd.FeedError):
         bd.verify_output(out)
 
 

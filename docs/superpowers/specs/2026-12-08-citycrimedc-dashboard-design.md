@@ -64,11 +64,11 @@ crime happened. The dashboard derives time of day from `START_DATE` instead.
 
 ## Architecture
 
-Two independent parts joined by three data files (`meta.json`, `hexes.json`,
-`incidents.json`).
+Two independent parts joined by four data files (`meta.json`, `hexes.json`,
+`incidents.json`, `blocks.json`).
 
 ```
-DC feed ──> pipeline (Python, GitHub Actions, daily) ──> incidents.json, hexes.json, meta.json
+DC feed ──> pipeline (Python, GitHub Actions, daily) ──> incidents.json, hexes.json, meta.json, blocks.json
                                                                │
                                        site (static HTML/JS on GitHub Pages) loads them once,
                                        filters and counts in the browser
@@ -102,7 +102,8 @@ site/
     map.js             MapLibre map, hexagon layer, hover, click
     panel.js           side panel and bar charts
     filters.js         filter box, quick time-of-day buttons and the one-line filter summary
-    search.js          address search
+    search.js          address search box: suggestions list and the lookup on Go
+    suggest.js         matching of typed text against the block addresses (no DOM, no network)
     timeout.js         fetch timeout helper
     main.js            wiring
   vendor/              MapLibre GL JS 5.24.1, JS and CSS
@@ -127,7 +128,7 @@ docs/superpowers/specs/  this document
    code, H3 cell. Rows whose cell is outside the grid universe or whose
    occurrence date is before 2022-01-01 or after the download's end date are
    dropped and counted.
-4. **Write** three files:
+4. **Write** four files:
    - `hexes.json`: for each cell in the universe, its boundary vertices,
      centre, the indices of its neighbours within the universe, and a
      neighbourhood name. The name is the most common `NEIGHBORHOOD_CLUSTER`
@@ -140,6 +141,17 @@ docs/superpowers/specs/  this document
      2022-01-01). Expected size about 2 MB before compression.
    - `meta.json`: build time, newest incident date, row counts (downloaded,
      kept, dropped by reason), offense labels and groups, band labels.
+   - `blocks.json`: the block addresses in the feed's `BLOCK` column, for
+     address suggestions: `streets` (lower-case names, each stored once),
+     `ranges` (`[street, low, high, hex]`) and `corners`
+     (`[street, street, hex]`). The feed's ranges are irregular and overlap
+     ("1343 - 1422", "1401 - 1498"), so they are folded into standard
+     hundred-blocks. Each block points at the hexagon most of its incidents
+     fall in; a range inside one hundred-block outranks one that straddles
+     two. Ranges touching more than three hundred-blocks, bridges,
+     underpasses and other free text are left out. About 240 KB (70 KB
+     compressed), 9,100 blocks and 1,850 corners. The map does not depend on
+     this file: a feed with too few blocks raises a warning, not a failure.
 
 Duplicate `CCN` values (38 in the current feed) are kept: they are distinct
 offenses recorded under one case number.
@@ -161,7 +173,7 @@ One page, no build step, no framework. JavaScript as native ES modules.
   shades more contrast. Fill opacity is 0.9 at city zoom, falling to 0.6 at
   street zoom so that streets stay visible. Unshaded hexagons still respond
   to hover and click. Those in the lowest class, which have some crime, get a
-  thin pale outline, so that visitors can see the grid continues and can be
+  thin, faint gray outline, so that visitors can see the grid continues and can be
   clicked where crime is low; hexagons with a score of zero get nothing.
 - **Class breaks:** the 35th, 60th, 80th, 93rd and 98th percentiles of the
   non-zero weighted scores, so the six classes hold about 35, 25, 20, 13, 5
@@ -236,13 +248,28 @@ clickable filters.
 
 ### Address search
 
-- A text box; search runs on submit, not while typing.
-- Geocoder: the public Nominatim service, restricted to the District's
-  bounding box, with the required attribution in the footer.
+- A text box with two ways to find a place.
+- **Suggestions while typing** come from `blocks.json`, fetched the first time
+  the box is used and matched in the browser, so nothing typed leaves the
+  page. A house number and a street ("1420 p st") suggest the block that
+  contains the number; a street name suggests streets, and a single matching
+  street lists its blocks and corners; two streets joined by "and" or "&"
+  suggest their corner. Common abbreviations (st, ave, rd, mlk) are
+  understood, and a word typed in full is preferred to a longer word that
+  starts with it. Choosing a block selects its hexagon at once. Arrow keys,
+  Enter and Escape work as in any suggestions list. Only blocks with a
+  reported crime since 2022 exist in the file, so some addresses get no
+  suggestion.
+- **Go** (or Enter with no suggestion highlighted) sends the text to the
+  geocoder, once per search: the public Nominatim service, restricted to the
+  District's bounding box, with the required attribution in the footer. Its
+  usage policy forbids search-as-you-type, which is why suggestions do not
+  use it. If the block file cannot be loaded, the box still works this way.
 - The result is mapped to the nearest cell centre. If the nearest centre is
   more than 300 m away, the page says the address is outside DC. Otherwise the
   map moves there and the cell is selected.
-- All geocoding sits in `search.js`, so the provider can be swapped.
+- All geocoding sits in `search.js`, so the provider can be swapped; the
+  matching rules sit in `suggest.js` and are unit-tested.
 
 ### URL state
 
@@ -260,8 +287,8 @@ collapsed "About this data" section with the notes: the map shows where
 reported crime occurs, not risk per resident; time of day is when the crime
 began (the victim's estimate for thefts discovered later); only incidents
 inside DC are counted, so edge locations look quieter; only nine serious
-offense types are included; what is sent to third parties (address searches to
-Nominatim, map tiles from OpenFreeMap); reported times are often rounded, with
+offense types are included; where address suggestions come from and what is sent to third parties (a
+search submitted with Go to Nominatim, map tiles from OpenFreeMap); reported times are often rounded, with
 surpluses at midnight and noon.
 
 ### Layout
