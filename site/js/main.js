@@ -5,6 +5,7 @@ import { decodeState, encodeState } from './state.js';
 import { createMap, renderLegend } from './map.js';
 import { createFilters } from './filters.js';
 import { renderPanel } from './panel.js';
+import { createSearch } from './search.js';
 import { el, fmt } from './dom.js';
 
 function fatal(message) {
@@ -82,6 +83,12 @@ async function start() {
   renderFooter(document.getElementById('footer'), meta);
   createFilters(document.getElementById('filters'), meta, state, render);
   map = await createMap('map', hexes, { onSelect: select, describe });
+  createSearch(
+    document.getElementById('search'),
+    document.getElementById('search-input'),
+    document.getElementById('search-msg'),
+    { hexes, onFound: i => { select(i); map.focus(i); } },
+  );
   render();
   if (state.selected !== null) map.focus(state.selected);
 }
