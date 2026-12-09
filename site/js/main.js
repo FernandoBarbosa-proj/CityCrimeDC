@@ -37,6 +37,7 @@ function renderFooter(root, meta) {
       el('p', { text: 'Address searches are sent to OpenStreetMap’s Nominatim service and map tiles are loaded from OpenFreeMap; this site sets no cookies and runs no analytics.' }),
       el('p', { text: 'Reported times are often rounded, with a surplus at exactly midnight and noon, so treat time of day as approximate.' }),
     ]),
+    el('p', { class: 'credit', text: 'Created by Fernando C. Barbosa' }),
   );
 }
 

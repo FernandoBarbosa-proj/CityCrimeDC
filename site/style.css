@@ -112,6 +112,8 @@ button { cursor: pointer; }
 .footer a { color: inherit; }
 .about summary { cursor: pointer; margin: 2px 0; }
 .about[open] { flex-basis: 100%; }
+/* The credit sits at the right end of the row, or on its own line where it wraps. */
+.footer .credit { margin-left: auto; }
 .fatal {
   margin: 40px auto; max-width: 30rem; padding: 16px;
   background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
