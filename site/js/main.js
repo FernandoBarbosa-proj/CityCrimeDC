@@ -15,7 +15,7 @@ function fatal(message) {
   box.textContent = message;
   box.hidden = false;
   document.querySelector('.layout').hidden = true;
-  document.getElementById('filters').hidden = true;
+  document.getElementById('filters-box').hidden = true;
 }
 
 function renderFooter(root, meta) {
@@ -28,15 +28,26 @@ function renderFooter(root, meta) {
       link('OpenStreetMap Nominatim', 'https://nominatim.openstreetmap.org/'),
       ', © OpenStreetMap contributors.',
     ]),
-    el('p', { text: 'The map shows where reported crime occurs, not the risk per resident: areas with many visitors appear darker.' }),
-    el('p', { text: 'Time of day is when the crime began. For thefts discovered later it is the victim’s estimate.' }),
-    el('p', { text: 'Only incidents reported inside DC are counted, so locations on the city’s edge look quieter than they are.' }),
-    el('p', { text: 'The data covers nine serious offense types; simple assault, vandalism and drug offenses are not included.' }),
-    el('p', { text: 'Address searches are sent to OpenStreetMap’s Nominatim service; nothing else about your visit is collected.' }),
+    el('details', { class: 'about' }, [
+      el('summary', { text: 'About this data' }),
+      el('p', { text: 'The map shows where reported crime occurs, not the risk per resident: areas with many visitors appear darker.' }),
+      el('p', { text: 'Time of day is when the crime began. For thefts discovered later it is the victim’s estimate.' }),
+      el('p', { text: 'Only incidents reported inside DC are counted, so locations on the city’s edge look quieter than they are.' }),
+      el('p', { text: 'The data covers nine serious offense types; simple assault, vandalism and drug offenses are not included.' }),
+      el('p', { text: 'Address searches are sent to OpenStreetMap’s Nominatim service; nothing else about your visit is collected.' }),
+      el('p', { text: 'Reported times are often rounded, with a surplus at exactly midnight and noon, so treat time of day as approximate.' }),
+    ]),
   );
 }
 
 async function start() {
+  // On a phone the filter box starts closed, so the map is near the top. This
+  // runs before the map is created; later the visitor opens and closes it.
+  const filtersBox = document.getElementById('filters-box');
+  const phone = matchMedia('(max-width: 800px)');
+  if (phone.matches) filtersBox.open = false;
+  // Wider than a phone the summary is hidden, so a closed box could not be reopened.
+  phone.addEventListener('change', () => { if (!phone.matches) filtersBox.open = true; });
   // Fetch the basemap style while the data loads; resolveStyle() never rejects.
   const style = resolveStyle();
   let data;
@@ -94,7 +105,9 @@ async function start() {
 
   renderLegend(document.getElementById('legend'));
   renderFooter(document.getElementById('footer'), meta);
-  createFilters(document.getElementById('filters'), meta, state, render);
+  createFilters(document.getElementById('filters'), meta, state, render, {
+    summary: filtersBox.querySelector('summary'),
+  });
   createSearch(
     document.getElementById('search'),
     document.getElementById('search-input'),

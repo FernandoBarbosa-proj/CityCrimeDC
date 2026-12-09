@@ -9,7 +9,31 @@ const GROUPS = [
 ];
 const PRESET_LABELS = [['12', '12 months'], ['24', '24 months'], ['all', 'Since 2022']];
 
-export function createFilters(root, meta, state, onChange) {
+function rangeText(state) {
+  return `${formatMonth(monthIndexOfDay(state.dayFrom))} – ${formatMonth(monthIndexOfDay(state.dayTo))}`;
+}
+
+// One line for the collapsed filter box, e.g. "Filters: Violent · all day · 24 months".
+export function describeFilters(state, meta) {
+  const group = GROUPS.find(([, test]) => meta.offenses.every((o, i) => test(o.group) === state.offenses[i]));
+  const ticked = meta.offenses.filter((_, i) => state.offenses[i]);
+  let crime;
+  if (group) crime = group[0] === 'All' ? 'All crime' : group[0];
+  else if (ticked.length === 0) crime = 'No offense types';
+  else if (ticked.length === 1) crime = ticked[0].label;
+  else crime = `${ticked.length} offense types`;
+
+  const time = state.bands.every(Boolean)
+    ? 'all day'
+    : meta.bands.filter((_, i) => state.bands[i]).map(b => b.label).join(', ');
+
+  const preset = PRESET_LABELS.find(([key]) => key === state.preset);
+  const period = preset ? preset[1] : rangeText(state);
+  return `Filters: ${crime} · ${time} · ${period}`;
+}
+
+// summary: optional element that shows describeFilters() for the current state.
+export function createFilters(root, meta, state, onChange, { summary = null } = {}) {
   const lastMonth = monthIndexOfDay(meta.last_day);
 
   const groupButtons = GROUPS.map(([label, test]) => {
@@ -81,7 +105,8 @@ export function createFilters(root, meta, state, onChange) {
     to.value = b;
     from.setAttribute('aria-valuetext', formatMonth(a));
     to.setAttribute('aria-valuetext', formatMonth(b));
-    rangeLabel.textContent = `${formatMonth(a)} – ${formatMonth(b)}`;
+    rangeLabel.textContent = rangeText(state);
+    if (summary) summary.textContent = describeFilters(state, meta);
   }
 
   function changed() {
