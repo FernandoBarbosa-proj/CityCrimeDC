@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Crime in Washington, DC: where incidents happen</title>
+  <link rel="stylesheet" href="vendor/maplibre-gl.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <h1>Crime in Washington, DC</h1>
+    <form id="search" class="search" role="search">
+      <label for="search-input" class="visually-hidden">Find a DC address</label>
+      <input id="search-input" type="search" placeholder="Find a DC address" autocomplete="off">
+      <button type="submit">Go</button>
+      <p id="search-msg" class="search-msg" role="status"></p>
+    </form>
+  </header>
+  <section id="filters" class="filters" aria-label="Filters"></section>
+  <main class="layout">
+    <div class="map-wrap">
+      <div id="map"></div>
+      <div id="legend" class="legend"></div>
+    </div>
+    <aside id="panel" class="panel" aria-live="polite"></aside>
+  </main>
+  <div id="fatal" class="fatal" hidden></div>
+  <footer id="footer" class="footer"></footer>
+  <script src="vendor/maplibre-gl.js"></script>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
