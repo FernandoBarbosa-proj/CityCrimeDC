@@ -3,6 +3,7 @@ import { ownCounts, areaCounts, weightedScores, classBreaks, classOf } from './a
 import { formatDay } from './dates.js';
 import { decodeState, encodeState } from './state.js';
 import { createMap, renderLegend } from './map.js';
+import { createFilters } from './filters.js';
 import { el, fmt } from './dom.js';
 
 function fatal(message) {
@@ -65,6 +66,7 @@ async function start() {
     history.replaceState(null, '', '#' + encodeState(state, hexes));
   }
 
+  createFilters(document.getElementById('filters'), meta, state, render);
   render();
   if (state.selected !== null) map.focus(state.selected);
 }
