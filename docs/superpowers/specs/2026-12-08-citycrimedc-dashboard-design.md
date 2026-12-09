@@ -18,8 +18,10 @@ night. The data refreshes daily with no manual work.
 
 ## Data source
 
-- Feed: `https://datagate.dc.gov/search/open/crimes?daterange=1-1-2022,<today>&details=true&format=csv`
-  where `<today>` is formatted `M-D-YYYY`.
+- Feed: `https://datagate.dc.gov/search/open/crimes?daterange=1-1-2022,<yesterday>&details=true&format=csv`
+  where `<yesterday>` is the day before the run, in DC local time, formatted
+  `M-D-YYYY`. The current day is excluded because its records may not be
+  fully published yet.
 - Measured on 2026-12-08: 135,573 rows, 45 MB, about two minutes to download,
   no rows without coordinates.
 - Columns used: `LATITUDE`, `LONGITUDE`, `OFFENSE`, `offensegroup`,
@@ -106,7 +108,7 @@ docs/superpowers/specs/  this document
 
 `pipeline/build_data.py`, run as `python pipeline/build_data.py --out site/data`.
 
-1. **Download** the feed from 2022-01-01 to today. Up to three attempts with a
+1. **Download** the feed from 2022-01-01 to yesterday (DC local time). Up to three attempts with a
    pause between them. `--input <file>` skips the download and reads a local
    CSV, for tests and offline work.
 2. **Validate.** Stop with a non-zero exit code if any required column is
