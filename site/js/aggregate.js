@@ -32,14 +32,19 @@ export function weightedScores(own, hexes, w = NEIGHBOR_WEIGHT) {
   return out;
 }
 
-// Four upper bounds that split the non-zero scores into five groups of
-// roughly equal size. A score belongs to class 1 + (number of breaks below it).
-// The k-th break is never below k, so that with a sparse selection a single
-// incident nearby stays in a pale class instead of reaching the darkest.
+// Share of the non-zero scores at or below each class break. The steps narrow
+// towards the top so that the dark shades stay rare: classes 1 to 6 hold about
+// 35, 25, 20, 13, 5 and 2 percent of the locations that have a score.
+export const CLASS_PERCENTILES = [35, 60, 80, 93, 98];
+
+// Five upper bounds, one per entry of CLASS_PERCENTILES. A score belongs to
+// class 1 + (number of breaks below it). The k-th break is never below k, so
+// that with a sparse selection a single incident nearby stays in a pale class
+// instead of reaching the darkest.
 export function classBreaks(scores) {
   const v = Array.from(scores).filter(s => s > 0).sort((a, b) => a - b);
-  if (v.length === 0) return [Infinity, Infinity, Infinity, Infinity];
-  return [1, 2, 3, 4].map(k => Math.max(v[Math.max(0, Math.ceil((v.length * k) / 5) - 1)], k));
+  if (v.length === 0) return CLASS_PERCENTILES.map(() => Infinity);
+  return CLASS_PERCENTILES.map((p, k) => Math.max(v[Math.max(0, Math.ceil((v.length * p) / 100) - 1)], k + 1));
 }
 
 export function classOf(score, breaks) {

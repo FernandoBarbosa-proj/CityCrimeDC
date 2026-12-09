@@ -1,3 +1,4 @@
+import { CLASS_PERCENTILES } from './aggregate.js';
 import { el } from './dom.js';
 import { startTimeout } from './timeout.js';
 
@@ -10,8 +11,8 @@ const BLANK_STYLE = {
 };
 const DC_BOUNDS = [[-77.12, 38.79], [-76.91, 39.0]];
 
-// One hue, light to dark: classes 1 to 5.
-export const RAMP = ['#e7daf8', '#c3a4e8', '#a36cdb', '#7c48ad', '#4f2a72'];
+// One hue, light to dark: classes 1 to 6, one more colour than there are class breaks.
+export const RAMP = ['#ebdefd', '#cdadf4', '#b07ae9', '#8d52c5', '#643290', '#33134e'];
 
 export function renderLegend(root) {
   root.replaceChildren(
@@ -22,7 +23,8 @@ export function renderLegend(root) {
     ]),
     el('p', {
       class: 'legend-note',
-      text: 'Shading compares DC locations for the current filters; nearby incidents count at half weight.',
+      text: 'Shading compares DC locations for the current filters; nearby incidents count at half weight. '
+        + `Darkest shade: about the top ${100 - CLASS_PERCENTILES.at(-1)}% of locations.`,
     }),
   );
 }
@@ -87,7 +89,7 @@ export async function createMap(container, hexes, { onSelect, describe, style = 
     type: 'fill',
     source: 'hexes',
     paint: {
-      'fill-color': ['match', cls, 1, RAMP[0], 2, RAMP[1], 3, RAMP[2], 4, RAMP[3], 5, RAMP[4], 'rgba(0,0,0,0)'],
+      'fill-color': ['match', cls, ...RAMP.flatMap((color, k) => [k + 1, color]), 'rgba(0,0,0,0)'],
       'fill-opacity': ['interpolate', ['linear'], ['zoom'], 11, 0.75, 15, 0.45],
     },
   }, firstLabel);

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   NEIGHBOR_WEIGHT, ownCounts, areaCounts, weightedScores,
-  classBreaks, classOf, percentileOf, canRank, summarize, nearestHex,
+  CLASS_PERCENTILES, classBreaks, classOf, percentileOf, canRank, summarize, nearestHex,
 } from '../js/aggregate.js';
 
 // Three hexagons in a row: 0 - 1 - 2.
@@ -43,37 +43,51 @@ test('weightedScores gives neighbours half weight', () => {
   assert.deepEqual([...weightedScores(Int32Array.from([1, 1, 3]), hexes, 1)], [2, 5, 4]);
 });
 
-test('classBreaks are quintiles of the non-zero scores', () => {
-  assert.deepEqual(classBreaks([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0]), [2, 4, 6, 8]);
-  assert.deepEqual(classBreaks([0, 0]), [Infinity, Infinity, Infinity, Infinity]);
+test('classBreaks cut the non-zero scores at the 35th, 60th, 80th, 93rd and 98th percentiles', () => {
+  assert.deepEqual(CLASS_PERCENTILES, [35, 60, 80, 93, 98]);
+  const hundred = Array.from({ length: 100 }, (_, k) => k + 1);   // 1..100
+  assert.deepEqual(classBreaks(hundred), [35, 60, 80, 93, 98]);
+  // Zero scores take no part.
+  assert.deepEqual(classBreaks([0, 0, ...hundred, 0]), [35, 60, 80, 93, 98]);
+});
+
+test('classBreaks put few locations in the dark classes', () => {
+  const scores = Array.from({ length: 1000 }, (_, k) => k + 1);
+  const breaks = classBreaks(scores);
+  const sizes = [0, 0, 0, 0, 0, 0, 0];
+  for (const s of scores) sizes[classOf(s, breaks)]++;
+  assert.deepEqual(sizes, [0, 350, 250, 200, 130, 50, 20]);
 });
 
 test('classBreaks never drops the k-th break below k, so sparse maps stay pale', () => {
-  // Raw quantiles would be [0.5, 0.5, 0.5, 1].
-  assert.deepEqual(classBreaks([0, 0.5, 0.5, 0.5, 1, 1.5, 0]), [1, 2, 3, 4]);
+  // Raw percentiles would be [0.5, 0.5, 1, 1.5, 1.5].
+  assert.deepEqual(classBreaks([0, 0.5, 0.5, 0.5, 1, 1.5, 0]), [1, 2, 3, 4, 5]);
   // One incident alone, or one next door, is the lightest class.
   const breaks = classBreaks([0, 0.5, 0.5, 0.5, 1, 1.5, 0]);
-  assert.deepEqual([0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5].map(s => classOf(s, breaks)), [0, 1, 1, 2, 2, 3, 3, 4, 4, 5]);
+  assert.deepEqual(
+    [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5].map(s => classOf(s, breaks)),
+    [0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6],
+  );
 });
 
-test('classBreaks leaves quantiles above the floors unchanged', () => {
-  const dense = Array.from({ length: 50 }, (_, k) => k + 1);   // 1..50
-  assert.deepEqual(classBreaks(dense), [10, 20, 30, 40]);
+test('classBreaks leaves percentiles above the floors unchanged', () => {
   // Only the breaks below their floor move.
-  assert.deepEqual(classBreaks([0.5, 0.5, 3, 10, 20]), [1, 2, 3, 10]);
+  assert.deepEqual(classBreaks([0.5, 0.5, 3, 10, 20]), [1, 3, 10, 20, 20]);
 });
 
 test('classBreaks still returns Infinity for no scores at all', () => {
-  assert.deepEqual(classBreaks([]), [Infinity, Infinity, Infinity, Infinity]);
-  assert.deepEqual(classBreaks(Float64Array.from([0, 0, 0])), [Infinity, Infinity, Infinity, Infinity]);
+  const none = [Infinity, Infinity, Infinity, Infinity, Infinity];
+  assert.deepEqual(classBreaks([]), none);
+  assert.deepEqual(classBreaks([0, 0]), none);
+  assert.deepEqual(classBreaks(Float64Array.from([0, 0, 0])), none);
 });
 
-test('classOf maps a score to 0 (none) or 1 to 5', () => {
-  const breaks = [2, 4, 6, 8];
-  assert.deepEqual([0, 1, 2, 3, 4, 5, 8, 9, 10].map(s => classOf(s, breaks)), [0, 1, 1, 2, 2, 3, 4, 5, 5]);
+test('classOf maps a score to 0 (none) or 1 to 6', () => {
+  const breaks = [2, 4, 6, 8, 10];
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 8, 9, 10, 11].map(s => classOf(s, breaks)), [0, 1, 1, 2, 2, 3, 4, 5, 5, 6]);
   // Heavy ties at the bottom stay in the lightest class.
-  assert.equal(classOf(0.5, [0.5, 0.5, 0.5, 1]), 1);
-  assert.equal(classOf(1.5, [0.5, 0.5, 0.5, 1]), 5);
+  assert.equal(classOf(0.5, [0.5, 0.5, 0.5, 1, 1]), 1);
+  assert.equal(classOf(1.5, [0.5, 0.5, 0.5, 1, 1]), 6);
 });
 
 test('breaks from all bands do not move when a band is turned off', () => {

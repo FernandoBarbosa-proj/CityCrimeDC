@@ -154,23 +154,28 @@ One page, no build step, no framework. JavaScript as native ES modules.
   or account). Initial view fits the District.
 - Hexagons are one GeoJSON layer built from `hexes.json`, semi-transparent so
   street and place names remain readable.
-- **Colour:** a single-hue purple sequential ramp (chosen over blue, which blended with the rivers on the basemap and read as too calm), five classes, by weighted score.
+- **Colour:** a single-hue purple sequential ramp (chosen over blue, which blended with the rivers on the basemap and read as too calm), six classes, by weighted score.
   Cells with a weighted score of zero are not drawn.
-- **Class breaks:** quantiles (20/40/60/80th percentiles) of the non-zero
-  weighted scores, computed with all four time bands included regardless of
+- **Class breaks:** the 35th, 60th, 80th, 93rd and 98th percentiles of the
+  non-zero weighted scores, so the six classes hold about 35, 25, 20, 13, 5
+  and 2 percent of the scored locations. The steps narrow towards the top so
+  that the dark shades stay rare and the worst locations stand out. (The
+  first release used five equal classes; the darkest then covered a fifth of
+  the city, a range of more than four to one in score, and hotspots could not
+  be told apart.) Breaks are computed with all four time bands included regardless of
   the time-of-day filter. Turning a band off therefore makes the map lighter
   against the same breaks, which keeps day and night directly comparable.
   Breaks are recomputed only when the crime-type or period filter changes.
-  Each break has a floor equal to its position: the k-th break (k = 1 to 4)
+  Each break has a floor equal to its position: the k-th break (k = 1 to 5)
   is never below k. With a sparse selection, such as homicide or arson alone,
-  most non-zero scores are 0.5 or 1 and the raw quantiles collapse onto them,
+  most non-zero scores are 0.5 or 1 and the raw percentiles collapse onto them,
   so a single incident nearby would otherwise put a hexagon in a dark class.
   With the floors, a score of 1 or less is always the lightest class, and the
-  darkest class needs a score above 4. Busier selections, whose quantiles are
+  darkest class needs a score above 5. Busier selections, whose percentiles are
   already above the floors, are unaffected.
-- **Legend:** Five swatches labelled from "Lower" to "Higher", with no numbers, and
+- **Legend:** Six swatches labelled from "Lower" to "Higher", with no numbers, and
   beneath them one caption: "Shading compares DC locations for the current filters;
-  nearby incidents count at half weight."
+  nearby incidents count at half weight. Darkest shade: about the top 2% of locations."
 - **Hover:** tooltip with neighbourhood name, own count and area count.
 - **Click:** selects the cell, outlines it, and switches the side panel to
   that location.
@@ -292,7 +297,7 @@ map.
   output files.
 - **Counting logic (Node test runner):** on a small hand-built grid, check
   filtering by offense, band and period; own and area counts; the weighted
-  score; the percentile; quantile class breaks; and that breaks do not change
+  score; the percentile; the uneven class breaks; and that breaks do not change
   when only the time-of-day filter changes; the class-break floors; when a
   location can be ranked; hash decoding, including invalid band indices; and
   the filter summary line and the All day / Day / Night pressed state.
