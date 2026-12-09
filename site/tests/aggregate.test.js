@@ -1,0 +1,97 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  NEIGHBOR_WEIGHT, ownCounts, areaCounts, weightedScores,
+  classBreaks, classOf, percentileOf, summarize, nearestHex,
+} from '../js/aggregate.js';
+
+// Three hexagons in a row: 0 - 1 - 2.
+const hexes = [
+  { n: [1], c: [38.90, -77.03] },
+  { n: [0, 2], c: [38.91, -77.03] },
+  { n: [1], c: [38.92, -77.03] },
+];
+const inc = {
+  hex:     [0, 0, 1, 2, 2, 2],
+  offense: [3, 5, 3, 3, 0, 3],
+  band:    [0, 0, 1, 2, 2, 0],
+  day:     [10, 10, 400, 800, 800, 900],
+};
+const violent = [true, true, true, true, false, false, false, false, false];
+const all = { offenses: violent, bands: [true, true, true], dayFrom: 0, dayTo: 1000 };
+const starts = [{ year: 2022, startDay: 0 }, { year: 2023, startDay: 365 }, { year: 2024, startDay: 730 }];
+
+test('ownCounts applies offense, band and period filters', () => {
+  assert.deepEqual([...ownCounts(inc, 3, all)], [1, 1, 3]);
+  assert.deepEqual([...ownCounts(inc, 3, { ...all, bands: [true, false, false] })], [1, 0, 1]);
+  assert.deepEqual([...ownCounts(inc, 3, { ...all, dayTo: 500 })], [1, 1, 0]);
+  assert.deepEqual([...ownCounts(inc, 3, { ...all, dayFrom: 10, dayTo: 10 })], [1, 0, 0]);
+});
+
+test('ownCounts can ignore the band filter', () => {
+  const f = { ...all, bands: [true, false, false] };
+  assert.deepEqual([...ownCounts(inc, 3, f, { allBands: true })], [1, 1, 3]);
+});
+
+test('areaCounts adds the neighbours', () => {
+  assert.deepEqual([...areaCounts(Int32Array.from([1, 1, 3]), hexes)], [2, 5, 4]);
+});
+
+test('weightedScores gives neighbours half weight', () => {
+  assert.equal(NEIGHBOR_WEIGHT, 0.5);
+  assert.deepEqual([...weightedScores(Int32Array.from([1, 1, 3]), hexes)], [1.5, 3, 3.5]);
+  assert.deepEqual([...weightedScores(Int32Array.from([1, 1, 3]), hexes, 1)], [2, 5, 4]);
+});
+
+test('classBreaks are quintiles of the non-zero scores', () => {
+  assert.deepEqual(classBreaks([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0]), [2, 4, 6, 8]);
+  assert.deepEqual(classBreaks([0, 0]), [Infinity, Infinity, Infinity, Infinity]);
+});
+
+test('classOf maps a score to 0 (none) or 1 to 5', () => {
+  const breaks = [2, 4, 6, 8];
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 8, 9, 10].map(s => classOf(s, breaks)), [0, 1, 1, 2, 2, 3, 4, 5, 5]);
+  // Heavy ties at the bottom stay in the lightest class.
+  assert.equal(classOf(0.5, [0.5, 0.5, 0.5, 1]), 1);
+  assert.equal(classOf(1.5, [0.5, 0.5, 0.5, 1]), 5);
+});
+
+test('breaks from all bands do not move when a band is turned off', () => {
+  const night = { ...all, bands: [false, false, true] };
+  const breaksAll = classBreaks(weightedScores(ownCounts(inc, 3, all), hexes));
+  const breaksNight = classBreaks(weightedScores(ownCounts(inc, 3, night, { allBands: true }), hexes));
+  assert.deepEqual(breaksNight, breaksAll);
+});
+
+test('percentileOf is the share of cells with a lower score', () => {
+  const scores = [1.5, 3, 3.5];
+  assert.deepEqual([0, 1, 2].map(i => percentileOf(scores, i)), [0, 33, 66]);
+});
+
+test('summarize citywide', () => {
+  const s = summarize(inc, all, null, starts);
+  assert.equal(s.total, 5);
+  assert.deepEqual(s.byOffense, [1, 0, 0, 4, 0, 0, 0, 0, 0]);
+  assert.deepEqual(s.byBand, [2, 1, 2]);
+  assert.deepEqual(s.byYear, [{ year: 2022, count: 1 }, { year: 2023, count: 1 }, { year: 2024, count: 3 }]);
+});
+
+test('summarize: band chart ignores the band filter, year chart ignores the period', () => {
+  const f = { ...all, bands: [true, false, false], dayTo: 500 };
+  const s = summarize(inc, f, null, starts);
+  assert.equal(s.total, 1);
+  assert.deepEqual(s.byBand, [1, 1, 0]);
+  assert.deepEqual(s.byYear.map(y => y.count), [1, 0, 1]);
+});
+
+test('summarize can be limited to a set of cells', () => {
+  assert.equal(summarize(inc, all, new Set([2]), starts).total, 3);
+  assert.equal(summarize(inc, all, new Set([0, 1]), starts).total, 2);
+});
+
+test('nearestHex finds the closest centre and its distance in metres', () => {
+  const near = nearestHex(hexes, 38.9001, -77.03);
+  assert.equal(near.index, 0);
+  assert.ok(near.meters > 5 && near.meters < 20);
+  assert.ok(nearestHex(hexes, 39.5, -77.03).meters > 300);
+});
