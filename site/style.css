@@ -31,6 +31,12 @@ button { cursor: pointer; }
   padding: 10px 16px; background: var(--surface); border-bottom: 1px solid var(--line);
 }
 .top h1 { margin: 0; font-size: 18px; }
+/* The source reads as a quieter second half of the title; on a phone it drops to its own line. */
+.top h1 .subtitle, .top h1 .dash { font-weight: 400; color: var(--text-2); }
+@media (max-width: 800px) {
+  .top h1 .dash { display: none; }
+  .top h1 .subtitle { display: block; font-size: 14px; }
+}
 .search { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: auto; }
 .search input {
   width: 16rem; max-width: 60vw; padding: 6px 8px;
