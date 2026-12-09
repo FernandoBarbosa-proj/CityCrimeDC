@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import http.client
 import json
 import shutil
 import sys
@@ -22,9 +23,11 @@ DC_TIME = ZoneInfo("America/New_York")
 EPOCH = date(2022, 1, 1)
 RES = 9
 TIME_FORMAT = "%m/%d/%Y, %I:%M:%S %p"
-MIN_ROWS = 100_000
+MIN_ROWS = 125_000
 MAX_STALE_DAYS = 7
 MAX_BAD_SHARE = 0.01
+MAX_DROPPED_SHARE = 0.01
+MAX_SHRINK = 0.02
 REQUIRED_COLUMNS = (
     "LATITUDE",
     "LONGITUDE",
@@ -99,7 +102,7 @@ def transform(rows, cell_index, end):
             code = OFFENSE_CODE[row["OFFENSE"].strip().lower()]
             when = parse_time(row["START_DATE"] or row["REPORT_DAT"])
             cell = h3.latlng_to_cell(float(row["LATITUDE"]), float(row["LONGITUDE"]), RES)
-        except (KeyError, ValueError):
+        except (KeyError, ValueError, TypeError, AttributeError):  # None fields from a cut-off row
             counts["dropped_bad_row"] += 1
             continue
         index = cell_index.get(cell)
@@ -139,7 +142,7 @@ def _report_dates(rows):
     for row in rows:
         try:
             yield parse_time(row["REPORT_DAT"]).date()
-        except ValueError:
+        except (KeyError, ValueError, TypeError, AttributeError):
             continue
 
 
@@ -152,6 +155,30 @@ def validate(fieldnames, rows, end, min_rows=MIN_ROWS):
     newest = max(_report_dates(rows), default=None)
     if newest is None or (end - newest).days > MAX_STALE_DAYS:
         raise FeedError(f"newest report is {newest}, more than {MAX_STALE_DAYS} days before {end}")
+
+
+def check_previous(path, downloaded):
+    """Refuse a feed that has shrunk since the published run.
+
+    The query always starts on 1 January 2022, so the row count should only grow.
+    A missing, empty or unreadable file means there is no previous run.
+    """
+    try:
+        previous = json.loads(Path(path).read_text(encoding="utf-8"))["rows"]["downloaded"]
+    except (OSError, ValueError, KeyError, TypeError):
+        previous = None
+    if not isinstance(previous, int) or isinstance(previous, bool):
+        print(f"no previous run found at {path}; skipping the row-count comparison")
+        return
+    if downloaded < (1 - MAX_SHRINK) * previous:
+        raise FeedError(f"feed has {downloaded} rows, down from {previous} in the previous run")
+
+
+def check_dropped(counts):
+    dropped = counts.get("dropped_outside", 0) + counts.get("dropped_future", 0)
+    downloaded = counts.get("downloaded", 0)
+    if dropped > MAX_DROPPED_SHARE * downloaded:
+        raise FeedError(f"{dropped} of {downloaded} rows fell outside the District or after the end date")
 
 
 def load_cluster_names(path):
@@ -218,8 +245,13 @@ def download(url, dest, attempts=3, pause=30):
             request = urllib.request.Request(url, headers={"User-Agent": "CityCrimeDC-pipeline"})
             with urllib.request.urlopen(request, timeout=600) as response, open(dest, "wb") as out:
                 shutil.copyfileobj(response, out)
+                written = out.tell()
+                expected = response.headers.get("Content-Length")
+            if expected is not None and int(expected) != written:
+                raise OSError(f"incomplete download: got {written} of {expected} bytes")
             return
-        except OSError as exc:  # URLError and HTTPError are OSError subclasses
+        # URLError and HTTPError are OSError subclasses; IncompleteRead is an HTTPException.
+        except (OSError, http.client.HTTPException) as exc:
             if attempt == attempts:
                 raise FeedError(f"download failed after {attempts} attempts: {exc}") from exc
             time.sleep(pause)
@@ -229,12 +261,44 @@ def _write_json(path, payload):
     Path(path).write_text(json.dumps(payload, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
 
 
+def verify_output(out_dir):
+    """Re-read the written files and refuse to publish them if they disagree."""
+    out = Path(out_dir)
+    try:
+        meta = json.loads((out / "meta.json").read_text(encoding="utf-8"))
+        cells = json.loads((out / "hexes.json").read_text(encoding="utf-8"))["cells"]
+        incidents = json.loads((out / "incidents.json").read_text(encoding="utf-8"))
+        columns = {key: incidents[key] for key in ("hex", "offense", "band", "day")}
+        lengths = {key: len(values) for key, values in columns.items()}
+        problems = []
+        if len(set(lengths.values())) != 1:
+            problems.append(f"incident arrays differ in length: {lengths}")
+        elif lengths["day"] != meta["rows"]["kept"]:
+            problems.append(f"{lengths['day']} incidents but meta says {meta['rows']['kept']} were kept")
+        limits = {"hex": len(cells), "offense": len(meta["offenses"]), "band": len(meta["bands"])}
+        for key, limit in limits.items():
+            if any(not 0 <= value < limit for value in columns[key]):
+                problems.append(f"{key} codes outside 0..{limit - 1}")
+        if max(columns["day"], default=0) != meta["last_day"]:
+            problems.append(f"largest day is {max(columns['day'], default=0)}, meta says {meta['last_day']}")
+        unnamed = sum(1 for cell in cells if not cell["name"])
+        if unnamed:
+            problems.append(f"{unnamed} cells have no name")
+        if meta["epoch"] != "2022-01-01":
+            problems.append(f"epoch is {meta['epoch']}")
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise FeedError(f"output files could not be checked: {exc!r}") from exc
+    if problems:
+        raise FeedError("output files failed the final check: " + "; ".join(problems))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", required=True, help="directory for the generated JSON files")
     parser.add_argument("--input", help="read this CSV instead of downloading the feed")
     parser.add_argument("--end", help="last day to include, YYYY-MM-DD (default: yesterday in DC)")
     parser.add_argument("--min-rows", type=int, default=MIN_ROWS)
+    parser.add_argument("--previous", help="meta.json of the published run; refuse a feed that has shrunk")
     args = parser.parse_args(argv)
     end = date.fromisoformat(args.end) if args.end else yesterday_dc()
 
@@ -248,11 +312,14 @@ def main(argv=None):
                 download(feed_url(end), source)
             fieldnames, rows = read_rows(source)
         validate(fieldnames, rows, end, args.min_rows)
+        if args.previous:
+            check_previous(args.previous, len(rows))
         cells = load_grid(HERE / "dc_boundary.geojson")
         incidents, counts, votes = transform(rows, {cell: i for i, cell in enumerate(cells)}, end)
         bad = counts.get("dropped_bad_row", 0)
         if bad > MAX_BAD_SHARE * len(rows):
             raise FeedError(f"{bad} of {len(rows)} rows could not be read")
+        check_dropped(counts)
     except FeedError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
@@ -262,6 +329,11 @@ def main(argv=None):
     _write_json(out / "hexes.json", build_hexes(cells, votes, load_cluster_names(HERE / "clusters.csv")))
     _write_json(out / "incidents.json", incidents)
     _write_json(out / "meta.json", build_meta(incidents, counts, datetime.now(timezone.utc)))
+    try:
+        verify_output(out)
+    except FeedError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
     print(f"wrote {counts['kept']} incidents through {end} to {out} ({counts})")
     return 0
 

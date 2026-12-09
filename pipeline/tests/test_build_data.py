@@ -1,3 +1,8 @@
+import csv
+import http.client
+import io
+import json
+from collections import Counter
 from datetime import date, datetime, timezone
 from pathlib import Path
 
@@ -118,9 +123,26 @@ def test_transform_collects_cluster_votes(cell_index):
     assert votes[index].most_common() == [("cluster 8", 2), ("cluster 6", 1)]
 
 
-import csv
-import json
-from collections import Counter
+def test_transform_keeps_the_end_day_and_drops_the_day_after(cell_index):
+    rows = [
+        make_row(START_DATE="12/7/2026, 11:59:59 PM"),
+        make_row(START_DATE="12/8/2026, 12:00:00 AM"),
+    ]
+    incidents, counts, _ = bd.transform(rows, cell_index, END)
+    assert incidents["day"] == [(END - bd.EPOCH).days]
+    assert counts == {"downloaded": 2, "kept": 1, "dropped_future": 1}
+
+
+def test_a_row_with_missing_trailing_fields_counts_as_bad(tmp_path, cell_index):
+    source = tmp_path / "feed.csv"
+    write_csv(source, [make_row()])
+    with open(source, "a", encoding="utf-8") as handle:
+        handle.write(f"{WHITE_HOUSE[0]},{WHITE_HOUSE[1]},robbery")      # a download cut off mid-row
+    _, rows = bd.read_rows(source)
+    assert rows[-1]["START_DATE"] is None and rows[-1]["REPORT_DAT"] is None
+    assert list(bd._report_dates(rows)) == [date(2026, 12, 6)]
+    _, counts, _ = bd.transform(rows, cell_index, END)
+    assert counts == {"downloaded": 2, "kept": 1, "dropped_bad_row": 1}
 
 
 def write_csv(path, rows):
@@ -245,8 +267,9 @@ def test_build_hexes(cells, cell_index):
 
 def test_main_writes_the_three_files(tmp_path):
     source = tmp_path / "feed.csv"
+    # 100 usable rows and one outside the District: 1 of 101 is just under the 1% limit.
     write_csv(source, [
-        make_row(),
+        *[make_row() for _ in range(99)],
         make_row(START_DATE="6/1/2024, 7:00:00 AM", OFFENSE="burglary"),
         make_row(LATITUDE=ARLINGTON[0], LONGITUDE=ARLINGTON[1]),
     ])
@@ -256,14 +279,14 @@ def test_main_writes_the_three_files(tmp_path):
     incidents = json.loads((out / "incidents.json").read_text(encoding="utf-8"))
     hexes = json.loads((out / "hexes.json").read_text(encoding="utf-8"))
     meta = json.loads((out / "meta.json").read_text(encoding="utf-8"))
-    assert incidents["day"] == [882, 1799]
-    assert incidents["offense"] == [4, 3]
-    assert {len(v) for v in incidents.values()} == {2}
+    assert incidents["day"] == [882] + [1799] * 99
+    assert incidents["offense"] == [4] + [3] * 99
+    assert {len(v) for v in incidents.values()} == {100}
     assert all(0 <= h < len(hexes["cells"]) for h in incidents["hex"])
     assert meta["epoch"] == "2022-01-01"
     assert meta["last_day"] == 1799
     assert meta["last_date"] == "2026-12-05"
-    assert meta["rows"] == {"downloaded": 3, "kept": 2, "dropped_outside": 1}
+    assert meta["rows"] == {"downloaded": 101, "kept": 100, "dropped_outside": 1}
     assert [o["label"] for o in meta["offenses"]][:4] == ["homicide", "sex abuse", "assault w/dangerous weapon", "robbery"]
     assert [o["group"] for o in meta["offenses"]] == ["violent"] * 4 + ["property"] * 5
     assert [b["label"] for b in meta["bands"]] == ["Day", "Evening", "Late night"]
@@ -282,8 +305,162 @@ def test_main_fails_cleanly_on_a_bad_feed(tmp_path, capsys):
     assert not (out / "incidents.json").exists()
 
 
-def test_main_fails_when_too_many_rows_are_unreadable(tmp_path):
+def test_main_fails_when_too_many_rows_are_unreadable(tmp_path, capsys):
     source = tmp_path / "feed.csv"
     write_csv(source, [make_row(), make_row(OFFENSE="jaywalking")])
-    code = bd.main(["--input", str(source), "--out", str(tmp_path / "data"), "--end", "2026-12-07", "--min-rows", "1"])
+    out = tmp_path / "data"
+    code = bd.main(["--input", str(source), "--out", str(out), "--end", "2026-12-07", "--min-rows", "1"])
     assert code == 1
+    assert "1 of 2 rows could not be read" in capsys.readouterr().err
+    assert not out.exists()
+
+
+def test_main_fails_when_too_many_rows_are_dropped(tmp_path, capsys):
+    source = tmp_path / "feed.csv"
+    write_csv(source, [make_row() for _ in range(98)] + [make_row(LATITUDE="0", LONGITUDE="0")] * 2)
+    out = tmp_path / "data"
+    code = bd.main(["--input", str(source), "--out", str(out), "--end", "2026-12-07", "--min-rows", "1"])
+    assert code == 1
+    assert "2 of 100 rows" in capsys.readouterr().err
+    assert not out.exists()
+
+
+def test_rows_before_2022_do_not_count_as_dropped(tmp_path):
+    source = tmp_path / "feed.csv"
+    write_csv(source, [make_row() for _ in range(90)] + [make_row(START_DATE="12/31/2021, 11:00:00 PM")] * 10)
+    code = bd.main(["--input", str(source), "--out", str(tmp_path / "data"), "--end", "2026-12-07", "--min-rows", "1"])
+    assert code == 0
+
+
+def run_main_with_previous(tmp_path, rows, previous_text):
+    source = tmp_path / "feed.csv"
+    write_csv(source, [make_row() for _ in range(rows)])
+    previous = tmp_path / "prev-meta.json"
+    if previous_text is not None:
+        previous.write_text(previous_text, encoding="utf-8")
+    out = tmp_path / "data"
+    code = bd.main([
+        "--input", str(source), "--out", str(out), "--end", "2026-12-07",
+        "--min-rows", "1", "--previous", str(previous),
+    ])
+    return code, out
+
+
+def test_main_fails_when_the_feed_shrinks_by_5_percent(tmp_path, capsys):
+    code, out = run_main_with_previous(tmp_path, 95, json.dumps({"rows": {"downloaded": 100}}))
+    assert code == 1
+    err = capsys.readouterr().err
+    assert "95" in err and "100" in err
+    assert not out.exists()
+
+
+def test_main_accepts_a_feed_that_shrinks_by_1_percent(tmp_path):
+    code, _ = run_main_with_previous(tmp_path, 99, json.dumps({"rows": {"downloaded": 100}}))
+    assert code == 0
+
+
+def test_main_runs_without_a_previous_file(tmp_path, capsys):
+    code, _ = run_main_with_previous(tmp_path, 10, None)
+    assert code == 0
+    assert "no previous run" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("text", ["", "not json", "{\"rows\": {\"downloaded\": \"many\"}}", "[]"])
+def test_main_ignores_an_unreadable_previous_file(tmp_path, capsys, text):
+    code, _ = run_main_with_previous(tmp_path, 10, text)
+    assert code == 0
+    assert "no previous run" in capsys.readouterr().out
+
+
+def test_min_rows_is_a_backstop_below_the_current_feed_size():
+    assert bd.MIN_ROWS == 125_000
+
+
+def test_verify_output_accepts_what_main_writes(tmp_path):
+    source = tmp_path / "feed.csv"
+    write_csv(source, [make_row(), make_row(START_DATE="6/1/2024, 7:00:00 AM", OFFENSE="burglary")])
+    out = tmp_path / "data"
+    assert bd.main(["--input", str(source), "--out", str(out), "--end", "2026-12-07", "--min-rows", "1"]) == 0
+    bd.verify_output(out)
+
+
+def test_verify_output_rejects_misaligned_arrays(tmp_path):
+    source = tmp_path / "feed.csv"
+    write_csv(source, [make_row(), make_row(START_DATE="6/1/2024, 7:00:00 AM", OFFENSE="burglary")])
+    out = tmp_path / "data"
+    assert bd.main(["--input", str(source), "--out", str(out), "--end", "2026-12-07", "--min-rows", "1"]) == 0
+    incidents = json.loads((out / "incidents.json").read_text(encoding="utf-8"))
+    incidents["band"].pop()
+    (out / "incidents.json").write_text(json.dumps(incidents), encoding="utf-8")
+    with pytest.raises(bd.FeedError, match="length"):
+        bd.verify_output(out)
+
+
+class FakeResponse(io.BytesIO):
+    """Stands in for the object urlopen returns: a readable body with headers."""
+
+    def __init__(self, body, length=None, fail=None):
+        super().__init__(body)
+        self.headers = {} if length is None else {"Content-Length": str(length)}
+        self.fail = fail
+
+    def read(self, *args):
+        if self.fail:
+            raise self.fail
+        return super().read(*args)
+
+
+@pytest.fixture
+def fake_network(monkeypatch):
+    """Serve queued responses to urlopen and record sleeps instead of sleeping."""
+    queue, sleeps = [], []
+    monkeypatch.setattr(bd.urllib.request, "urlopen", lambda request, timeout: queue.pop(0))
+    monkeypatch.setattr(bd.time, "sleep", sleeps.append)
+    return queue, sleeps
+
+
+def test_download_retries_a_short_body_then_fails(tmp_path, fake_network):
+    queue, sleeps = fake_network
+    queue.extend(FakeResponse(b"abc", length=10) for _ in range(3))
+    with pytest.raises(bd.FeedError, match="incomplete download"):
+        bd.download("https://example.invalid/feed.csv", tmp_path / "feed.csv")
+    assert queue == [] and len(sleeps) == 2
+
+
+def test_main_exits_non_zero_when_every_download_is_short(tmp_path, fake_network, capsys):
+    queue, _ = fake_network
+    queue.extend(FakeResponse(b"abc", length=10) for _ in range(3))
+    out = tmp_path / "data"
+    assert bd.main(["--out", str(out), "--end", "2026-12-07"]) == 1
+    assert "incomplete download" in capsys.readouterr().err
+    assert not out.exists()
+
+
+def test_download_retries_a_short_body_and_keeps_the_complete_one(tmp_path, fake_network):
+    queue, sleeps = fake_network
+    queue.extend([FakeResponse(b"abc", length=10), FakeResponse(b"0123456789", length=10)])
+    dest = tmp_path / "feed.csv"
+    bd.download("https://example.invalid/feed.csv", dest)
+    assert dest.read_bytes() == b"0123456789"
+    assert len(sleeps) == 1
+
+
+def test_download_accepts_a_body_without_content_length(tmp_path, fake_network):
+    queue, sleeps = fake_network
+    queue.append(FakeResponse(b"0123456789"))
+    dest = tmp_path / "feed.csv"
+    bd.download("https://example.invalid/feed.csv", dest)
+    assert dest.read_bytes() == b"0123456789"
+    assert sleeps == []
+
+
+def test_download_retries_an_incomplete_read(tmp_path, fake_network):
+    queue, sleeps = fake_network
+    queue.extend([
+        FakeResponse(b"", fail=http.client.IncompleteRead(b"012")),
+        FakeResponse(b"0123456789", length=10),
+    ])
+    dest = tmp_path / "feed.csv"
+    bd.download("https://example.invalid/feed.csv", dest)
+    assert dest.read_bytes() == b"0123456789"
+    assert len(sleeps) == 1
