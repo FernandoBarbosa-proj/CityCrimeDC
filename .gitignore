@@ -4,3 +4,4 @@ __pycache__/
 site/data/
 node_modules/
 .claude/
+.superpowers/
