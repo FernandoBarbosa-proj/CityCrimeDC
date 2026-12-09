@@ -136,6 +136,14 @@ button { cursor: pointer; }
 .footer a { color: inherit; }
 .about summary { cursor: pointer; margin: 2px 0; }
 .about[open] { flex-basis: 100%; }
+/* Offense name on the left, its description beside it; stacked on a phone. */
+.offense-notes { display: grid; grid-template-columns: max-content minmax(0, 60rem); gap: 3px 16px; margin: 4px 0; }
+.offense-notes dt { font-weight: 700; color: var(--text); }
+.offense-notes dd { margin: 0; }
+@media (max-width: 800px) {
+  .offense-notes { grid-template-columns: 1fr; gap: 0; }
+  .offense-notes dd { margin-bottom: 6px; }
+}
 /* The credit sits at the right end of the row, or on its own line where it wraps. */
 .footer .credit { margin-left: auto; font-weight: 700; }
 .fatal {

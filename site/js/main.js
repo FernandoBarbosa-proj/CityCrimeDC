@@ -9,6 +9,7 @@ import { createFilters } from './filters.js';
 import { renderPanel } from './panel.js';
 import { createSearch } from './search.js';
 import { el, fmt } from './dom.js';
+import { OFFENSE_NOTES } from './offenses.js';
 
 function fatal(message) {
   const box = document.getElementById('fatal');
@@ -28,7 +29,8 @@ function renderFooter(root, meta) {
       link('OpenStreetMap Nominatim', 'https://nominatim.openstreetmap.org/'),
       ', © OpenStreetMap contributors.',
     ]),
-    el('details', { class: 'about' }, [
+    // The two sections share a name, so that opening one closes the other.
+    el('details', { class: 'about', name: 'about' }, [
       el('summary', { text: 'About this data' }),
       el('p', { text: 'The map shows where reported crime occurs, not the risk per resident: areas with many visitors appear darker.' }),
       el('p', { text: 'Time of day is when the crime began. For thefts discovered later it is the victim’s estimate.' }),
@@ -36,6 +38,18 @@ function renderFooter(root, meta) {
       el('p', { text: 'The data covers nine serious offense types; simple assault, vandalism and drug offenses are not included.' }),
       el('p', { text: 'Address suggestions come from the block addresses in the crime data and are matched in your browser; a block appears only if a crime was reported there since 2022. Pressing Go sends the search to OpenStreetMap’s Nominatim service. Map tiles are loaded from OpenFreeMap. This site sets no cookies and runs no analytics.' }),
       el('p', { text: 'Reported times are often rounded, with a surplus at exactly midnight and noon, so treat time of day as approximate.' }),
+    ]),
+    el('details', { class: 'about', name: 'about' }, [
+      el('summary', { text: 'About types of registered crimes' }),
+      el('dl', { class: 'offense-notes' }, meta.offenses.flatMap(offense => (OFFENSE_NOTES[offense.label] ? [
+        el('dt', { text: offense.label }),
+        el('dd', { text: OFFENSE_NOTES[offense.label] }),
+      ] : []))),
+      el('p', {}, [
+        'Summarized from the Metropolitan Police Department’s definitions of the DC Code index offenses (',
+        link('MPD annual reports', 'https://mpdc.dc.gov/page/mpd-annual-reports'),
+        '). These are DC’s own legal categories and differ from the FBI’s.',
+      ]),
     ]),
     el('p', { class: 'credit', text: 'Created by Fernando C. Barbosa' }),
   );

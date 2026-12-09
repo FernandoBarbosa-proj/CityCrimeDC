@@ -105,6 +105,7 @@ site/
     search.js          address search box: suggestions list and the lookup on Go
     suggest.js         matching of typed text against the block addresses (no DOM, no network)
     timeout.js         fetch timeout helper
+    offenses.js        plain descriptions of the nine offense types
     main.js            wiring
   vendor/              MapLibre GL JS 5.24.1, JS and CSS
   tests/               dates, aggregate, state and filters tests, run with Node's built-in test runner
@@ -287,9 +288,19 @@ collapsed "About this data" section with the notes: the map shows where
 reported crime occurs, not risk per resident; time of day is when the crime
 began (the victim's estimate for thefts discovered later); only incidents
 inside DC are counted, so edge locations look quieter; only nine serious
-offense types are included; where address suggestions come from and what is sent to third parties (a
-search submitted with Go to Nominatim, map tiles from OpenFreeMap); reported times are often rounded, with
-surpluses at midnight and noon.
+offense types are included; where address suggestions come from and what is
+sent to third parties (a search submitted with Go to Nominatim, map tiles from
+OpenFreeMap); reported times are often rounded, with surpluses at midnight and
+noon.
+
+Beside it, a second collapsed section, "About types of registered crimes",
+with one plain sentence for each of the nine offense types, in the order of
+the filters. The sentences are in `offenses.js`, keyed by the label the data
+uses, and summarize the Metropolitan Police Department's definitions of the
+DC Code index offenses (MPD Annual Report 2018, page 17); a closing line
+names that source and says the categories are DC's own, not the FBI's.
+Opening one section closes the other. The author credit sits at the right end
+of the footer.
 
 ### Layout
 
