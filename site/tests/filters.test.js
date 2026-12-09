@@ -15,7 +15,7 @@ const meta = {
 };
 
 test('describeFilters: the default view', () => {
-  assert.equal(describeFilters(defaultState(meta), meta), 'Filters: Violent · all day · 24 months');
+  assert.equal(describeFilters(defaultState(meta), meta), 'Filters: Violent · All day · 24 months');
 });
 
 test('describeFilters: property crime with one band off', () => {
@@ -30,13 +30,13 @@ test('describeFilters: property crime with one band off', () => {
 
 test('describeFilters: one offense, none, several, all', () => {
   const only = i => meta.offenses.map((_, k) => k === i);
-  assert.equal(describeFilters({ ...defaultState(meta), offenses: only(0) }, meta), 'Filters: homicide · all day · 24 months');
+  assert.equal(describeFilters({ ...defaultState(meta), offenses: only(0) }, meta), 'Filters: homicide · All day · 24 months');
   const none = meta.offenses.map(() => false);
-  assert.equal(describeFilters({ ...defaultState(meta), offenses: none }, meta), 'Filters: No offense types · all day · 24 months');
+  assert.equal(describeFilters({ ...defaultState(meta), offenses: none }, meta), 'Filters: No offense types · All day · 24 months');
   const three = meta.offenses.map((_, k) => k === 0 || k === 4 || k === 8);
-  assert.equal(describeFilters({ ...defaultState(meta), offenses: three }, meta), 'Filters: 3 offense types · all day · 24 months');
+  assert.equal(describeFilters({ ...defaultState(meta), offenses: three }, meta), 'Filters: 3 offense types · All day · 24 months');
   const all = meta.offenses.map(() => true);
-  assert.equal(describeFilters({ ...defaultState(meta), offenses: all, preset: 'all' }, meta), 'Filters: All crime · all day · Since 2022');
+  assert.equal(describeFilters({ ...defaultState(meta), offenses: all, preset: 'all' }, meta), 'Filters: All crime · All day · Since 2022');
 });
 
 test('describeFilters: Day and Night name their pairs of bands', () => {
@@ -45,6 +45,14 @@ test('describeFilters: Day and Night name their pairs of bands', () => {
   assert.equal(at([false, false, true, true]), 'Filters: Violent · Night · 24 months');
   assert.equal(at([false, false, false, true]), 'Filters: Violent · Late night · 24 months');
   assert.equal(at([true, false, true, false]), 'Filters: Violent · Morning, Evening · 24 months');
+});
+
+test('describeFilters: a different four-band table lists the band labels', () => {
+  const other = { ...meta, bands: ['Dawn', 'Day', 'Dusk', 'Night'].map(label => ({ label, hours: '' })) };
+  const at = bands => describeFilters({ ...defaultState(other), bands }, other);
+  assert.equal(at([true, true, false, false]), 'Filters: Violent · Dawn, Day · 24 months');
+  assert.equal(at([false, false, true, true]), 'Filters: Violent · Dusk, Night · 24 months');
+  assert.equal(at([true, true, true, true]), 'Filters: Violent · All day · 24 months');
 });
 
 test('bandGroupOf names the quick button that matches the bands exactly', () => {
@@ -58,5 +66,5 @@ test('bandGroupOf names the quick button that matches the bands exactly', () => 
 
 test('describeFilters: a custom period uses the month range', () => {
   const state = { ...defaultState(meta), preset: 'custom', dayFrom: monthStartDay(14), dayTo: monthEndDay(34) };
-  assert.equal(describeFilters(state, meta), 'Filters: Violent · all day · Mar 2023 – Nov 2024');
+  assert.equal(describeFilters(state, meta), 'Filters: Violent · All day · Mar 2023 – Nov 2024');
 });

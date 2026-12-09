@@ -1,5 +1,5 @@
 import { el } from './dom.js';
-import { timeoutSignal } from './timeout.js';
+import { startTimeout } from './timeout.js';
 
 // `maplibregl` is a global from vendor/maplibre-gl.js.
 const STYLE_URL = 'https://tiles.openfreemap.org/styles/positron';
@@ -30,13 +30,16 @@ export function renderLegend(root) {
 // If the basemap cannot be fetched, the hexagons still draw on a plain background.
 // Exported so the page can start fetching the style while the data loads.
 export async function resolveStyle() {
+  const timeout = startTimeout(8000);
   try {
-    const response = await fetch(STYLE_URL, { signal: timeoutSignal(8000) });
+    const response = await fetch(STYLE_URL, { signal: timeout.signal });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     return await response.json();
   } catch (err) {
     console.warn('basemap unavailable, using a blank background', err);
     return BLANK_STYLE;
+  } finally {
+    timeout.clear();
   }
 }
 

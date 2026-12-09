@@ -1,5 +1,5 @@
 import { nearestHex } from './aggregate.js';
-import { timeoutSignal } from './timeout.js';
+import { startTimeout } from './timeout.js';
 
 const ENDPOINT = 'https://nominatim.openstreetmap.org/search';
 const DC_VIEWBOX = '-77.12,39.0,-76.91,38.79'; // left, top, right, bottom
@@ -15,14 +15,19 @@ export async function geocode(query) {
     viewbox: DC_VIEWBOX,
     bounded: '1',
   });
-  const response = await fetch(`${ENDPOINT}?${params}`, {
-    headers: { Accept: 'application/json' },
-    signal: timeoutSignal(TIMEOUT_MS),
-  });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  const hits = await response.json();
-  if (!hits.length) return null;
-  return { lat: Number(hits[0].lat), lng: Number(hits[0].lon) };
+  const timeout = startTimeout(TIMEOUT_MS);
+  try {
+    const response = await fetch(`${ENDPOINT}?${params}`, {
+      headers: { Accept: 'application/json' },
+      signal: timeout.signal,
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const hits = await response.json();
+    if (!hits.length) return null;
+    return { lat: Number(hits[0].lat), lng: Number(hits[0].lon) };
+  } finally {
+    timeout.clear();
+  }
 }
 
 // Runs only when the form is submitted, never while typing.

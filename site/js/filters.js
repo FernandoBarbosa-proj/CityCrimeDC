@@ -11,6 +11,7 @@ const PRESET_LABELS = [['12', '12 months'], ['24', '24 months'], ['all', 'Since 
 
 // Quick buttons over the four time bands (Morning, Afternoon, Evening, Late night).
 // The Day and Night rows only make sense with exactly those four bands.
+const STANDARD_BANDS = ['Morning', 'Afternoon', 'Evening', 'Late night'];
 const DAY = [0, 1];
 const NIGHT = [2, 3];
 const BAND_GROUPS = [
@@ -29,11 +30,16 @@ export function bandGroupOf(bands) {
   return null;
 }
 
+function hasStandardBands(meta) {
+  return meta.bands.length === STANDARD_BANDS.length
+    && meta.bands.every((band, i) => band.label === STANDARD_BANDS[i]);
+}
+
 function rangeText(state) {
   return `${formatMonth(monthIndexOfDay(state.dayFrom))} – ${formatMonth(monthIndexOfDay(state.dayTo))}`;
 }
 
-// One line for the collapsed filter box, e.g. "Filters: Violent · all day · 24 months".
+// One line for the collapsed filter box, e.g. "Filters: Violent · All day · 24 months".
 export function describeFilters(state, meta) {
   const group = GROUPS.find(([, test]) => meta.offenses.every((o, i) => test(o.group) === state.offenses[i]));
   const ticked = meta.offenses.filter((_, i) => state.offenses[i]);
@@ -43,7 +49,8 @@ export function describeFilters(state, meta) {
   else if (ticked.length === 1) crime = ticked[0].label;
   else crime = `${ticked.length} offense types`;
 
-  const time = { all: 'all day', day: 'Day', night: 'Night' }[bandGroupOf(state.bands)]
+  const words = hasStandardBands(meta) ? { all: 'All day', day: 'Day', night: 'Night' } : { all: 'All day' };
+  const time = words[bandGroupOf(state.bands)]
     ?? meta.bands.filter((_, i) => state.bands[i]).map(b => b.label).join(', ');
 
   const preset = PRESET_LABELS.find(([key]) => key === state.preset);
@@ -69,7 +76,7 @@ export function createFilters(root, meta, state, onChange, { summary = null } = 
     return { box, label: el('label', { class: 'check' }, [box, el('span', { text: offense.label })]) };
   });
 
-  const bandGroupButtons = meta.bands.length !== 4 ? [] : BAND_GROUPS.map(([key, label, hours, indices]) => ({
+  const bandGroupButtons = !hasStandardBands(meta) ? [] : BAND_GROUPS.map(([key, label, hours, indices]) => ({
     key,
     button: el('button', {
       type: 'button', class: 'chip',

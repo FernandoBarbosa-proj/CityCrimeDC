@@ -101,11 +101,12 @@ site/
     data.js            load and decode the data files
     map.js             MapLibre map, hexagon layer, hover, click
     panel.js           side panel and bar charts
-    filters.js         filter bar
+    filters.js         filter box, quick time-of-day buttons and the one-line filter summary
     search.js          address search
+    timeout.js         fetch timeout helper
     main.js            wiring
   vendor/              MapLibre GL JS 5.24.1, JS and CSS
-  tests/               dates, aggregate and state tests, run with Node's built-in test runner
+  tests/               dates, aggregate, state and filters tests, run with Node's built-in test runner
 .github/workflows/
   update.yml           daily build and deploy
 docs/superpowers/specs/  this document
@@ -167,14 +168,19 @@ One page, no build step, no framework. JavaScript as native ES modules.
   With the floors, a score of 1 or less is always the lightest class, and the
   darkest class needs a score above 4. Busier selections, whose quantiles are
   already above the floors, are unaffected.
-- **Legend:** five swatches labelled from "lower" to "higher", with no numbers.
+- **Legend:** Five swatches labelled from "Lower" to "Higher", with no numbers, and
+  beneath them one caption: "Shading compares DC locations for the current filters;
+  nearby incidents count at half weight."
 - **Hover:** tooltip with neighbourhood name, own count and area count.
 - **Click:** selects the cell, outlines it, and switches the side panel to
   that location.
 
 ### Filters
 
-A bar above the map.
+A box above the map (a `<details>` element). Wider than 800 px it is always
+open and its summary row is hidden. At 800 px or less it starts closed and
+shows one summary line, such as "Filters: Violent · All day · 24 months", which
+the visitor taps to open it.
 
 - **Crime type:** buttons Violent (default), Property, All; beneath them nine
   checkboxes for individual offenses. The buttons set the checkboxes.
@@ -196,9 +202,12 @@ Citywide by default; location view after a click or an address search.
 - **By time of day:** four bars. This chart ignores the time-of-day filter so
   the comparison is always visible.
 - **Trend:** bars per calendar year since 2022. It ignores the period filter.
-  The current year is drawn differently and labelled "so far".
+  The current year is drawn differently and labelled "so far". Its heading is
+  "By year since 2022 (all years)".
 - **Location view only:** neighbourhood name, own count, area count, the line
   "higher than N% of DC locations", and a close button returning to citywide.
+  When more than half of all cells score zero under the current filters, this
+  line instead reads "Too few incidents match these filters to rank locations."
   The three charts use the area count's incidents (the cell and its six
   neighbours) so they have enough data to be meaningful.
 
@@ -218,21 +227,30 @@ clickable filters.
 ### URL state
 
 Crime-type selection, time bands, period and selected cell are written to the
-URL hash and restored on load, so a view can be shared.
+URL hash and restored on load, so a view can be shared. Bands are written as
+their indices, `b=0123` by default; a hash naming a band or offense that does
+not exist falls back to the default view. A shared link pasted into an open tab
+reloads the page.
 
 ### Footer and notes
 
-- "Data through <newest incident date>", source link to DC Open Data.
-- Note: the map shows where reported crime occurs, not risk per resident;
-  areas with many visitors appear darker.
-- Note: time of day is when the crime began; for thefts discovered later it is
-  the victim's estimate.
-- Map and geocoder attributions.
+One line always visible: "Data through <newest incident date>", the source link
+to DC Open Data / MPD, and the Nominatim/OpenStreetMap attribution. Below it, a
+collapsed "About this data" section with the notes: the map shows where
+reported crime occurs, not risk per resident; time of day is when the crime
+began (the victim's estimate for thefts discovered later); only incidents
+inside DC are counted, so edge locations look quieter; only nine serious
+offense types are included; what is sent to third parties (address searches to
+Nominatim, map tiles from OpenFreeMap); reported times are often rounded, with
+surpluses at midnight and noon.
 
 ### Layout
 
-Desktop: filter bar on top, map on the left, panel on the right. Below 800 px
-wide, the panel moves beneath the map and the filter bar wraps.
+Desktop: the filter box (always open) on top, map on the left, panel on the
+right; on a short window the page scrolls rather than squeezing the map below
+420 px. At 800 px or less the filter box starts closed as a one-line summary,
+the legend moves to the top right of the map, and the panel moves beneath the
+map.
 
 ## Daily update workflow
 
@@ -241,10 +259,13 @@ wide, the panel moves beneath the map and the filter bar wraps.
 - Triggers: daily at 09:30 UTC (early morning in DC), manual
   `workflow_dispatch`, and pushes to `main`.
 - Steps: check out, set up Python, install pinned requirements, run the
-  pipeline tests, run `build_data.py`, run the JavaScript tests, upload
-  `site/` as a Pages artifact, deploy.
-- If any step fails, nothing is deployed and the site keeps the previous
-  day's data. GitHub notifies the repository owner by email.
+  pipeline tests, set up Node, run the JavaScript tests, configure Pages, fetch
+  the published `meta.json`, run `build_data.py --previous` on it, remove
+  `site/tests`, upload `site/` as a Pages artifact, deploy, and finally
+  re-enable the schedule (a step that always runs and can never fail the job).
+  A manual run can be told to accept a feed that has shrunk by more than 2%.
+- If a test, the build or its checks fail, nothing is deployed and the site
+  keeps the previous data. GitHub notifies the repository owner by email.
 - GitHub pauses scheduled workflows after 60 days without repository
   activity. The workflow includes a keep-alive step that prevents this.
 
@@ -272,7 +293,9 @@ wide, the panel moves beneath the map and the filter bar wraps.
 - **Counting logic (Node test runner):** on a small hand-built grid, check
   filtering by offense, band and period; own and area counts; the weighted
   score; the percentile; quantile class breaks; and that breaks do not change
-  when only the time-of-day filter changes.
+  when only the time-of-day filter changes; the class-break floors; when a
+  location can be ranked; hash decoding, including invalid band indices; and
+  the filter summary line and the All day / Day / Night pressed state.
 - **Page:** manual check in a browser at desktop and phone widths before each
   release: default view, each filter, click, address search, shared URL.
 

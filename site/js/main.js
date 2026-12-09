@@ -34,7 +34,7 @@ function renderFooter(root, meta) {
       el('p', { text: 'Time of day is when the crime began. For thefts discovered later it is the victim’s estimate.' }),
       el('p', { text: 'Only incidents reported inside DC are counted, so locations on the city’s edge look quieter than they are.' }),
       el('p', { text: 'The data covers nine serious offense types; simple assault, vandalism and drug offenses are not included.' }),
-      el('p', { text: 'Address searches are sent to OpenStreetMap’s Nominatim service; nothing else about your visit is collected.' }),
+      el('p', { text: 'Address searches are sent to OpenStreetMap’s Nominatim service and map tiles are loaded from OpenFreeMap; this site sets no cookies and runs no analytics.' }),
       el('p', { text: 'Reported times are often rounded, with a surplus at exactly midnight and noon, so treat time of day as approximate.' }),
     ]),
   );
@@ -46,8 +46,9 @@ async function start() {
   const filtersBox = document.getElementById('filters-box');
   const phone = matchMedia('(max-width: 800px)');
   if (phone.matches) filtersBox.open = false;
-  // Wider than a phone the summary is hidden, so a closed box could not be reopened.
-  phone.addEventListener('change', () => { if (!phone.matches) filtersBox.open = true; });
+  // Closed at phone width and open wider (where the summary is hidden, so a closed
+  // box could not be reopened), whichever way the window is resized.
+  phone.addEventListener('change', () => { filtersBox.open = !phone.matches; });
   // Fetch the basemap style while the data loads; resolveStyle() never rejects.
   const style = resolveStyle();
   let data;
