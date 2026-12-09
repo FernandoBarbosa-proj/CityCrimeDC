@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: "30 9 * * *"   # 09:30 UTC, early morning in DC
   workflow_dispatch:
+    inputs:
+      accept_smaller_feed:
+        description: "Publish even if the feed has shrunk by more than 2% (use once, after checking why)"
+        type: boolean
+        default: false
   push:
     branches: [main]
 
@@ -49,11 +54,29 @@ jobs:
       - id: pages
         uses: actions/configure-pages@v6
 
+      # Only a 404 means "nothing published yet"; any other failure stops the run,
+      # so the never-shrinks check cannot be switched off by a network error.
       - name: Fetch the published row count
-        run: curl -fsS "${{ steps.pages.outputs.base_url }}/data/meta.json" -o "$RUNNER_TEMP/prev-meta.json" || echo "No published data yet"
+        run: |
+          url="${{ steps.pages.outputs.base_url }}"
+          test -n "$url" || { echo "::error::no Pages base_url"; exit 1; }
+          code=$(curl -sS --max-time 60 --retry 3 -o "$RUNNER_TEMP/prev-meta.json" -w '%{http_code}' "$url/data/meta.json") || code=000
+          case "$code" in
+            200) ;;
+            404) echo "No published data yet"; rm -f "$RUNNER_TEMP/prev-meta.json" ;;
+            *) echo "::error::published meta.json unavailable (HTTP $code)"; exit 1 ;;
+          esac
 
+      # accept_smaller_feed is empty on schedule and push runs, which counts as false.
       - name: Build the data files
-        run: python pipeline/build_data.py --out site/data --previous "$RUNNER_TEMP/prev-meta.json"
+        env:
+          ACCEPT_SMALLER: ${{ inputs.accept_smaller_feed }}
+        run: |
+          if [ "$ACCEPT_SMALLER" = "true" ]; then
+            python pipeline/build_data.py --out site/data
+          else
+            python pipeline/build_data.py --out site/data --previous "$RUNNER_TEMP/prev-meta.json"
+          fi
 
       - name: Leave the tests out of the site
         run: rm -rf site/tests

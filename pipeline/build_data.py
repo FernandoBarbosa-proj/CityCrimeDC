@@ -167,7 +167,7 @@ def check_previous(path, downloaded):
     except (OSError, ValueError, KeyError, TypeError):
         previous = None
     if not isinstance(previous, int) or isinstance(previous, bool):
-        print(f"no previous run found at {path}; skipping the row-count comparison")
+        print(f"::warning::no previous run found at {path}; skipping the row-count comparison")
         return
     if downloaded < (1 - MAX_SHRINK) * previous:
         raise FeedError(f"feed has {downloaded} rows, down from {previous} in the previous run")
@@ -244,10 +244,11 @@ def download(url, dest, attempts=3, pause=30):
             request = urllib.request.Request(url, headers={"User-Agent": "CityCrimeDC-pipeline"})
             with urllib.request.urlopen(request, timeout=600) as response, open(dest, "wb") as out:
                 shutil.copyfileobj(response, out)
-                written = out.tell()
-                expected = response.headers.get("Content-Length")
-            if expected is not None and int(expected) != written:
-                raise OSError(f"incomplete download: got {written} of {expected} bytes")
+                # Bytes the server declared but did not send: None without a
+                # Content-Length (chunked), 0 after a complete body.
+                leftover = getattr(response, "length", None)
+            if leftover:
+                raise OSError(f"incomplete download: {leftover} bytes missing")
             return
         # URLError and HTTPError are OSError subclasses; IncompleteRead is an HTTPException.
         except (OSError, http.client.HTTPException) as exc:

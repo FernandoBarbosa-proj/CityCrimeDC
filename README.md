@@ -27,6 +27,10 @@ and re-run the workflow; the feed sometimes times out. The pipeline refuses to
 publish if the download is incomplete, if the feed shrinks by more than 2%, or
 if too many rows are unusable.
 
+If the feed has legitimately shrunk by more than 2% (for example, the city removed
+records), re-running will not help: open Actions → Update data and deploy → Run workflow
+and tick "Publish even if the feed has shrunk".
+
 ## Run it locally
 
 ```bash

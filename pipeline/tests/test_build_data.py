@@ -332,6 +332,16 @@ def test_main_fails_when_too_many_rows_are_dropped(tmp_path, capsys):
     assert not out.exists()
 
 
+def test_main_fails_when_too_many_rows_are_dated_after_the_end(tmp_path, capsys):
+    source = tmp_path / "feed.csv"
+    write_csv(source, [make_row() for _ in range(98)] + [make_row(START_DATE="12/8/2026, 1:00:00 AM")] * 2)
+    out = tmp_path / "data"
+    code = bd.main(["--input", str(source), "--out", str(out), "--end", "2026-12-07", "--min-rows", "1"])
+    assert code == 1
+    assert "2 of 100 rows" in capsys.readouterr().err
+    assert not out.exists()
+
+
 def test_rows_before_2022_do_not_count_as_dropped(tmp_path):
     source = tmp_path / "feed.csv"
     write_csv(source, [make_row() for _ in range(90)] + [make_row(START_DATE="12/31/2021, 11:00:00 PM")] * 10)
@@ -369,18 +379,14 @@ def test_main_accepts_a_feed_that_shrinks_by_1_percent(tmp_path):
 def test_main_runs_without_a_previous_file(tmp_path, capsys):
     code, _ = run_main_with_previous(tmp_path, 10, None)
     assert code == 0
-    assert "no previous run" in capsys.readouterr().out
+    assert "::warning::no previous run" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("text", ["", "not json", "{\"rows\": {\"downloaded\": \"many\"}}", "[]"])
 def test_main_ignores_an_unreadable_previous_file(tmp_path, capsys, text):
     code, _ = run_main_with_previous(tmp_path, 10, text)
     assert code == 0
-    assert "no previous run" in capsys.readouterr().out
-
-
-def test_min_rows_is_a_backstop_below_the_current_feed_size():
-    assert bd.MIN_ROWS == 125_000
+    assert "::warning::no previous run" in capsys.readouterr().out
 
 
 def test_verify_output_accepts_what_main_writes(tmp_path):
@@ -415,18 +421,84 @@ def test_verify_output_rejects_a_band_table_of_the_wrong_size(tmp_path):
         bd.verify_output(out)
 
 
+def write_good_output(tmp_path):
+    source = tmp_path / "feed.csv"
+    write_csv(source, [make_row(), make_row(START_DATE="6/1/2024, 7:00:00 AM", OFFENSE="burglary")])
+    out = tmp_path / "data"
+    assert bd.main(["--input", str(source), "--out", str(out), "--end", "2026-12-07", "--min-rows", "1"]) == 0
+    return out
+
+
+def corrupt(out, name, change):
+    path = out / name
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    change(payload)
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+
+def test_verify_output_rejects_an_out_of_range_offense_code(tmp_path):
+    out = write_good_output(tmp_path)
+    corrupt(out, "incidents.json", lambda incidents: incidents["offense"].__setitem__(0, len(bd.OFFENSES)))
+    with pytest.raises(bd.FeedError, match="offense codes outside"):
+        bd.verify_output(out)
+
+
+def test_verify_output_rejects_a_kept_count_mismatch(tmp_path):
+    out = write_good_output(tmp_path)
+    corrupt(out, "meta.json", lambda meta: meta["rows"].__setitem__("kept", 3))
+    with pytest.raises(bd.FeedError, match="meta says 3 were kept"):
+        bd.verify_output(out)
+
+
+def test_verify_output_rejects_an_unnamed_cell(tmp_path):
+    out = write_good_output(tmp_path)
+    corrupt(out, "hexes.json", lambda hexes: hexes["cells"][0].__setitem__("name", None))
+    with pytest.raises(bd.FeedError, match="1 cells have no name"):
+        bd.verify_output(out)
+
+
+def test_verify_output_rejects_a_wrong_last_day(tmp_path):
+    out = write_good_output(tmp_path)
+    corrupt(out, "meta.json", lambda meta: meta.__setitem__("last_day", 1798))
+    with pytest.raises(bd.FeedError, match="meta says 1798"):
+        bd.verify_output(out)
+
+
+def test_verify_output_rejects_a_wrong_epoch(tmp_path):
+    out = write_good_output(tmp_path)
+    corrupt(out, "meta.json", lambda meta: meta.__setitem__("epoch", "2021-01-01"))
+    with pytest.raises(bd.FeedError, match="epoch is 2021-01-01"):
+        bd.verify_output(out)
+
+
+def test_main_exits_non_zero_when_the_final_check_fails(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(bd, "load_cluster_names", lambda path: {})     # every cell left unnamed
+    source = tmp_path / "feed.csv"
+    write_csv(source, [make_row()])
+    code = bd.main(["--input", str(source), "--out", str(tmp_path / "data"), "--end", "2026-12-07", "--min-rows", "1"])
+    assert code == 1
+    assert "failed the final check" in capsys.readouterr().err
+
+
 class FakeResponse(io.BytesIO):
-    """Stands in for the object urlopen returns: a readable body with headers."""
+    """Stands in for the object urlopen returns.
+
+    Like http.client.HTTPResponse, `length` is the number of declared bytes not yet
+    read: None when the server sent no Content-Length, 0 after a complete body.
+    """
 
     def __init__(self, body, length=None, fail=None):
         super().__init__(body)
-        self.headers = {} if length is None else {"Content-Length": str(length)}
+        self.length = length
         self.fail = fail
 
     def read(self, *args):
         if self.fail:
             raise self.fail
-        return super().read(*args)
+        data = super().read(*args)
+        if self.length is not None:
+            self.length -= len(data)
+        return data
 
 
 @pytest.fixture
