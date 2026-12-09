@@ -82,13 +82,13 @@ async function start() {
   renderLegend(document.getElementById('legend'));
   renderFooter(document.getElementById('footer'), meta);
   createFilters(document.getElementById('filters'), meta, state, render);
-  map = await createMap('map', hexes, { onSelect: select, describe });
   createSearch(
     document.getElementById('search'),
     document.getElementById('search-input'),
     document.getElementById('search-msg'),
-    { hexes, onFound: i => { select(i); map.focus(i); } },
+    { hexes, onFound: i => { select(i); if (map) map.focus(i); } },
   );
+  map = await createMap('map', hexes, { onSelect: select, describe });
   render();
   if (state.selected !== null) map.focus(state.selected);
 }
