@@ -154,8 +154,13 @@ One page, no build step, no framework. JavaScript as native ES modules.
   or account). Initial view fits the District.
 - Hexagons are one GeoJSON layer built from `hexes.json`, semi-transparent so
   street and place names remain readable.
-- **Colour:** a single-hue purple sequential ramp (chosen over blue, which blended with the rivers on the basemap and read as too calm), six classes, by weighted score.
-  Cells with a weighted score of zero are not drawn.
+- **Colour:** a single-hue purple sequential ramp (chosen over blue, which blended with the rivers on the basemap and read as too calm), by weighted score.
+  There are six classes. The lowest class and cells with a score of zero are
+  not drawn, so five shades appear on the map. Leaving the lowest class
+  unshaded keeps the quiet parts of the city clean and gives the remaining
+  shades more contrast. Fill opacity is 0.9 at city zoom, falling to 0.6 at
+  street zoom so that streets stay visible. Unshaded hexagons still respond
+  to hover and click.
 - **Class breaks:** the 35th, 60th, 80th, 93rd and 98th percentiles of the
   non-zero weighted scores, so the six classes hold about 35, 25, 20, 13, 5
   and 2 percent of the scored locations. The steps narrow towards the top so
@@ -166,16 +171,20 @@ One page, no build step, no framework. JavaScript as native ES modules.
   the time-of-day filter. Turning a band off therefore makes the map lighter
   against the same breaks, which keeps day and night directly comparable.
   Breaks are recomputed only when the crime-type or period filter changes.
-  Each break has a floor equal to its position: the k-th break (k = 1 to 5)
-  is never below k. With a sparse selection, such as homicide or arson alone,
-  most non-zero scores are 0.5 or 1 and the raw percentiles collapse onto them,
-  so a single incident nearby would otherwise put a hexagon in a dark class.
-  With the floors, a score of 1 or less is always the lightest class, and the
-  darkest class needs a score above 5. Busier selections, whose percentiles are
-  already above the floors, are unaffected.
-- **Legend:** Six swatches labelled from "Lower" to "Higher", with no numbers, and
-  beneath them one caption: "Shading compares DC locations for the current filters;
-  nearby incidents count at half weight. Darkest shade: about the top 2% of locations."
+  Two rules cover sparse selections, such as homicide or arson alone, where
+  most non-zero scores are 0.5 or 1 and the raw percentiles collapse onto them:
+  - Breaks 2 to 5 are never below 1, 2, 3 and 4, so a single incident nearby
+    cannot put a hexagon in a dark class; the darkest needs a score above 4.
+  - The first break, below which a hexagon is unshaded, hides a whole
+    incident (a score of 1 or more) only when it exceeds 1. Otherwise it is
+    0.5: only hexagons whose sole incident was in a neighbour are unshaded,
+    and every hexagon with an incident of its own is drawn.
+  Busier selections, whose percentiles are already above these values, are
+  unaffected.
+- **Legend:** Five swatches labelled from "Lower" to "Higher", with no numbers, and
+  beneath them one caption: "Compares DC locations for the current filters;
+  nearby incidents count at half weight. Unshaded: few or none. Darkest: at
+  most the top 2%."
 - **Hover:** tooltip with neighbourhood name, own count and area count.
 - **Click:** selects the cell, outlines it, and switches the side panel to
   that location.

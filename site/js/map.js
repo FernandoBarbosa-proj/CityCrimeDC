@@ -11,8 +11,9 @@ const BLANK_STYLE = {
 };
 const DC_BOUNDS = [[-77.12, 38.79], [-76.91, 39.0]];
 
-// One hue, light to dark: classes 1 to 6, one more colour than there are class breaks.
-export const RAMP = ['#ebdefd', '#cdadf4', '#b07ae9', '#8d52c5', '#643290', '#33134e'];
+// One hue, light to dark: classes 2 to 6. Class 1, the lowest, is left unshaded
+// like the hexagons with no score, which keeps the quiet parts of the map clean.
+export const RAMP = ['#cdadf4', '#b07ae9', '#8d52c5', '#643290', '#33134e'];
 
 export function renderLegend(root) {
   root.replaceChildren(
@@ -23,8 +24,8 @@ export function renderLegend(root) {
     ]),
     el('p', {
       class: 'legend-note',
-      text: 'Shading compares DC locations for the current filters; nearby incidents count at half weight. '
-        + `Darkest shade: about the top ${100 - CLASS_PERCENTILES.at(-1)}% of locations.`,
+      text: 'Compares DC locations for the current filters; nearby incidents count at half weight. '
+        + `Unshaded: few or none. Darkest: at most the top ${100 - CLASS_PERCENTILES.at(-1)}%.`,
     }),
   );
 }
@@ -89,8 +90,8 @@ export async function createMap(container, hexes, { onSelect, describe, style = 
     type: 'fill',
     source: 'hexes',
     paint: {
-      'fill-color': ['match', cls, ...RAMP.flatMap((color, k) => [k + 1, color]), 'rgba(0,0,0,0)'],
-      'fill-opacity': ['interpolate', ['linear'], ['zoom'], 11, 0.75, 15, 0.45],
+      'fill-color': ['match', cls, ...RAMP.flatMap((color, k) => [k + 2, color]), 'rgba(0,0,0,0)'],
+      'fill-opacity': ['interpolate', ['linear'], ['zoom'], 11, 0.9, 15, 0.6],
     },
   }, firstLabel);
   map.addLayer({

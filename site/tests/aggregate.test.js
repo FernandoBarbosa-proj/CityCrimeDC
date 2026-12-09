@@ -59,20 +59,33 @@ test('classBreaks put few locations in the dark classes', () => {
   assert.deepEqual(sizes, [0, 350, 250, 200, 130, 50, 20]);
 });
 
-test('classBreaks never drops the k-th break below k, so sparse maps stay pale', () => {
+test('classBreaks keep sparse maps pale: breaks 2 to 5 are never below 1, 2, 3 and 4', () => {
   // Raw percentiles would be [0.5, 0.5, 1, 1.5, 1.5].
-  assert.deepEqual(classBreaks([0, 0.5, 0.5, 0.5, 1, 1.5, 0]), [1, 2, 3, 4, 5]);
-  // One incident alone, or one next door, is the lightest class.
   const breaks = classBreaks([0, 0.5, 0.5, 0.5, 1, 1.5, 0]);
+  assert.deepEqual(breaks, [0.5, 1, 2, 3, 4]);
+  // Only a neighbour's incident: class 1, which the map leaves unshaded.
+  // One incident here: the palest shade. The darkest needs a score above 4.
   assert.deepEqual(
-    [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5].map(s => classOf(s, breaks)),
-    [0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6],
+    [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5].map(s => classOf(s, breaks)),
+    [0, 1, 2, 3, 3, 4, 4, 5, 5, 6],
   );
+});
+
+test('classBreaks never leave a whole incident unshaded unless the first break is above 1', () => {
+  // The 35th percentile is exactly 1: without the rule, a hexagon with one
+  // incident of its own would fall in the unshaded class.
+  const breaks = classBreaks([0.5, 1, 1, 1, 1, 1, 1, 1, 1, 1]);
+  assert.equal(breaks[0], 0.5);
+  assert.equal(classOf(0.5, breaks), 1);
+  assert.equal(classOf(1, breaks), 2);
+  // A busier selection keeps its 35th percentile as the first break.
+  assert.equal(classBreaks(Array.from({ length: 100 }, (_, k) => k + 1))[0], 35);
 });
 
 test('classBreaks leaves percentiles above the floors unchanged', () => {
   // Only the breaks below their floor move.
-  assert.deepEqual(classBreaks([0.5, 0.5, 3, 10, 20]), [1, 3, 10, 20, 20]);
+  assert.deepEqual(classBreaks([0.5, 0.5, 3, 10, 20]), [0.5, 3, 10, 20, 20]);
+  assert.deepEqual(classBreaks([2, 2, 3, 10, 20]), [2, 3, 10, 20, 20]);
 });
 
 test('classBreaks still returns Infinity for no scores at all', () => {

@@ -34,17 +34,22 @@ export function weightedScores(own, hexes, w = NEIGHBOR_WEIGHT) {
 
 // Share of the non-zero scores at or below each class break. The steps narrow
 // towards the top so that the dark shades stay rare: classes 1 to 6 hold about
-// 35, 25, 20, 13, 5 and 2 percent of the locations that have a score.
+// 35, 25, 20, 13, 5 and 2 percent of the locations that have a score. The map
+// leaves class 1 unshaded, so only the busier two thirds carry a colour.
 export const CLASS_PERCENTILES = [35, 60, 80, 93, 98];
 
 // Five upper bounds, one per entry of CLASS_PERCENTILES. A score belongs to
-// class 1 + (number of breaks below it). The k-th break is never below k, so
-// that with a sparse selection a single incident nearby stays in a pale class
-// instead of reaching the darkest.
+// class 1 + (number of breaks below it). Two rules keep sparse selections honest:
+// - breaks 2 to 5 are never below 1, 2, 3 and 4, so a single incident nearby
+//   stays in a pale class instead of reaching the darkest;
+// - the first break hides a whole incident (a score of 1 or more) only when
+//   the selection is busy enough for it to exceed 1. Otherwise it is 0.5, and
+//   the unshaded class holds only hexagons whose sole incident was next door.
 export function classBreaks(scores) {
   const v = Array.from(scores).filter(s => s > 0).sort((a, b) => a - b);
   if (v.length === 0) return CLASS_PERCENTILES.map(() => Infinity);
-  return CLASS_PERCENTILES.map((p, k) => Math.max(v[Math.max(0, Math.ceil((v.length * p) / 100) - 1)], k + 1));
+  const raw = CLASS_PERCENTILES.map(p => v[Math.max(0, Math.ceil((v.length * p) / 100) - 1)]);
+  return raw.map((q, k) => (k === 0 ? (q > 1 ? q : 0.5) : Math.max(q, k)));
 }
 
 export function classOf(score, breaks) {
