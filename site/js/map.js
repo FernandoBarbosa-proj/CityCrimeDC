@@ -16,7 +16,7 @@ const DC_BOUNDS = [[-77.12, 38.79], [-76.91, 39.0]];
 export const RAMP = ['#cdadf4', '#b07ae9', '#8d52c5', '#643290', '#33134e'];
 // Class 1 gets a thin outline instead of a fill, so that visitors can see the
 // grid continues, and can be clicked, where there is little crime.
-const OUTLINE = '#b79ad9';
+const OUTLINE = '#9b98a6';   // light gray, kept faint so that it does not compete with the shading
 
 export function renderLegend(root) {
   root.replaceChildren(
@@ -106,8 +106,8 @@ export async function createMap(container, hexes, { onSelect, describe, style = 
     source: 'hexes',
     paint: {
       'line-color': OUTLINE,
-      'line-width': 1,
-      'line-opacity': ['case', ['==', cls, 1], 0.85, 0],
+      'line-width': 0.5,
+      'line-opacity': ['case', ['==', cls, 1], 0.4, 0],
     },
   }, firstLabel);
   map.addLayer({
